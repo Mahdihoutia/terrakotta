@@ -12,7 +12,7 @@ interface Props {
 /** Équipements dimensionnables — reflète FICHES_DISPONIBLES côté serveur. */
 const EQUIPEMENTS: Array<{ fiche: string; label: string; groupe: string }> = [
   { fiche: "BAT-TH-163", label: "PAC air/eau (tertiaire)", groupe: "Production de chaleur" },
-  { fiche: "BAR-TH-171", label: "PAC air/eau (résidentiel collectif)", groupe: "Production de chaleur" },
+  { fiche: "BAR-TH-179", label: "PAC collective air/eau (résidentiel collectif)", groupe: "Production de chaleur" },
   { fiche: "BAR-TH-159", label: "PAC hybride (résidentiel)", groupe: "Production de chaleur" },
   { fiche: "BAT-TH-142", label: "Déstratification de l'air", groupe: "Chauffage / régulation" },
   { fiche: "BAT-TH-116", label: "GTB — gestion technique du bâtiment", groupe: "Chauffage / régulation" },

@@ -10,6 +10,7 @@ export type FicheId =
   | "BAT-TH-142"
   | "BAT-TH-139"
   | "BAR-TH-171"
+  | "BAR-TH-179"
   | "BAR-TH-159"
   | "BAR-EN-101"
   | "BAR-EN-102"
@@ -52,7 +53,9 @@ export function detectFichesCandidates(values: AuditValues): FicheCandidate[] {
     chauffAnnee > 0 && chauffAnnee < 2000;
   if (chauffageVetuste) {
     candidates.push({
-      id: residentiel ? "BAR-TH-171" : "BAT-TH-163",
+      id: residentiel
+        ? (values.type_batiment || "").toLowerCase().includes("collectif") ? "BAR-TH-179" : "BAR-TH-171"
+        : "BAT-TH-163",
       raison: `Chauffage ${values.chauffage_type} de ${chauffAnnee} — remplacement par PAC air/eau`,
       priorite: 1,
     });

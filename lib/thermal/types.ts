@@ -13,6 +13,7 @@ export type FicheId =
   | "BAT-TH-142"
   | "BAT-TH-139"
   | "BAR-TH-171"
+  | "BAR-TH-179"
   | "BAR-TH-159"
   | "BAR-EN-101"
   | "BAR-EN-102"

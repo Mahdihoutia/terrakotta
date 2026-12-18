@@ -22,6 +22,7 @@ import type { Vecteur } from "./thermal/dpe";
 export type FicheId =
   | "BAT-TH-163"
   | "BAR-TH-171"
+  | "BAR-TH-179"
   | "BAT-TH-134"
   | "BAT-TH-142"
   | "BAT-TH-139"
@@ -61,15 +62,15 @@ function isolationDepuisU(u: number, seuilBon: number, seuilMoyen: number): stri
 
 /** Choisit la fiche CEE par défaut selon la catégorie du projet. */
 function ficheParCategorie(categorie: string | null): FicheId {
-  // PAC air/eau : BAT-TH-163 tertiaire, BAR-TH-171 résidentiel collectif
-  if (categorie === "RESIDENTIEL_COLLECTIF") return "BAR-TH-171";
+  // PAC air/eau : BAT-TH-163 tertiaire, BAR-TH-179 (PAC collective) résidentiel collectif
+  if (categorie === "RESIDENTIEL_COLLECTIF") return "BAR-TH-179";
   return "BAT-TH-163";
 }
 
 /** Fiches proposées au choix depuis un projet, avec libellé équipement. */
 export const FICHES_DISPONIBLES: Array<{ id: FicheId; label: string; groupe: string }> = [
   { id: "BAT-TH-163", label: "PAC air/eau (tertiaire)", groupe: "Production de chaleur" },
-  { id: "BAR-TH-171", label: "PAC air/eau (résidentiel collectif)", groupe: "Production de chaleur" },
+  { id: "BAR-TH-179", label: "PAC collective air/eau (résidentiel collectif)", groupe: "Production de chaleur" },
   { id: "BAR-TH-159", label: "PAC hybride (résidentiel)", groupe: "Production de chaleur" },
   { id: "BAT-TH-142", label: "Déstratification de l'air", groupe: "Chauffage / régulation" },
   { id: "BAT-TH-116", label: "GTB — gestion technique du bâtiment", groupe: "Chauffage / régulation" },
@@ -160,6 +161,14 @@ export async function buildProjetNotePrefill(
     }
 
     // Champs spécifiques selon l'équipement dimensionné
+    // PAC collective (BAR-TH-179) : enveloppe utile au calcul des déperditions
+    if (fiche === "BAR-TH-179") {
+      if (baseline.surfaceMurs > 0) values.surface_murs_ext = String(Math.round(baseline.surfaceMurs));
+      if (baseline.surfaceToiture > 0) values.surface_toiture = String(Math.round(baseline.surfaceToiture));
+      if (baseline.volumeChauffe > 0) values.volume_chauffe = String(Math.round(baseline.volumeChauffe));
+      if (baseline.chauffageEff > 0 && baseline.chauffageEff <= 1.1)
+        values.rendement_existant = (baseline.chauffageEff * 100).toFixed(0);
+    }
     if (fiche === "BAR-EN-101" && baseline.surfaceToiture > 0)
       values.surface_isolant = String(Math.round(baseline.surfaceToiture));
     if (fiche === "BAR-EN-102" && baseline.surfaceMurs > 0)
@@ -182,7 +191,10 @@ export async function buildProjetNotePrefill(
     // Puissance calée du besoin → seed pour la puissance générateur existant
     values.puissance_existant = String(Math.round(Number(calibration.pCaleeDh)));
     // Rendement retenu à la calibration (PCS) prime sur l'effectif baseline
-    values.rendement_existant = Number(calibration.rendement).toFixed(3);
+    values.rendement_existant =
+      fiche === "BAR-TH-179"
+        ? (Number(calibration.rendement) * 100).toFixed(0) // champ saisi en %
+        : Number(calibration.rendement).toFixed(3);
     // Champs calibration exploitables par la note (si le formulaire les gère)
     values.puissance_calee = String(Math.round(Number(calibration.pCaleeDh)));
     values.somme_dh = String(Math.round(Number(calibration.sommeDh)));

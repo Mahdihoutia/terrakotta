@@ -659,7 +659,7 @@ export default function PacPage({ params }: Props) {
               </h2>
               <p className="mt-1 text-[12px] text-tk-text-muted">
                 Pièce technique opposable (fiche CEE BAT-TH-163 tertiaire ou
-                BAR-TH-171 résidentiel collectif). Reprend la calibration ERA5, la
+                BAR-TH-179 résidentiel collectif). Reprend la calibration ERA5, la
                 validation ASHRAE G14 et le scénario PAC retenu ci-dessous.
               </p>
             </div>
@@ -677,7 +677,7 @@ export default function PacPage({ params }: Props) {
                   >
                     <option value="TERTIAIRE">Tertiaire (BAT-TH-163)</option>
                     <option value="RESIDENTIEL_COLLECTIF">
-                      Résidentiel collectif (BAR-TH-171)
+                      Résidentiel collectif (BAR-TH-179)
                     </option>
                   </select>
                 </label>

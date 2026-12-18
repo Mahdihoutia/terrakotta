@@ -2,7 +2,7 @@
  * Générateur PDF — Note de dimensionnement PAC air/eau (tertiaire & résidentiel collectif).
  *
  * Livrable opposable aux organismes de contrôle CEE (fiches BAT-TH-163 en tertiaire
- * et BAR-TH-171 en résidentiel collectif). Structure calquée sur les notes du
+ * et BAR-TH-179 en résidentiel collectif). Structure calquée sur les notes du
  * marché (méthode calibration ERA5 + méthode degrés-heures dynamique + validation
  * statistique ASHRAE Guideline 14 / IPMVP).
  *
@@ -148,7 +148,7 @@ export interface NotePacData {
 
   // CEE
   cee?: {
-    ficheCode: string; // "BAT-TH-163", "BAR-TH-171"
+    ficheCode: string; // "BAT-TH-163", "BAR-TH-179"
     ficheLibelle: string;
     forfaitKwhcParM2: number;
     facteurCorrectifSecteur: number;
@@ -238,9 +238,9 @@ export function ficheParCategorie(cat: CategorieCibleNote): {
     };
   }
   return {
-    code: "BAR-TH-171",
+    code: "BAR-TH-179",
     libelle:
-      "Pompe à chaleur de type air/eau à usage collectif — bâtiments résidentiels collectifs existants",
+      "Pompe à chaleur collective de type air/eau — bâtiments résidentiels collectifs existants (fiche vA81-2, applicable depuis le 30 avril 2026)",
   };
 }
 

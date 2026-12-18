@@ -34,6 +34,7 @@ import {
   BAT_TH_116,
   BAT_TH_134,
   BAT_TH_163,
+  BAR_TH_179,
   type FicheCalculResult,
 } from "@/lib/thermal";
 import { cn } from "@/lib/utils";
@@ -74,9 +75,19 @@ const AUTO_CALCULATED_FIELDS: ReadonlySet<string> = new Set([
   "economie_cee_cumac",
   "cee_cumac_calcule_mwh",
   "cee_cumac_calcule_kwh",
+  // BAR-TH-179 — étude de dimensionnement
+  "deperditions_tbase",
+  "puissance_pac_tbase",
+  "ratio_dimensionnement",
+  "point_bivalence_calc",
+  "besoin_chauffage_calc",
+  "taux_couverture_pac",
+  "conso_avant_travaux",
+  "conso_apres_travaux",
+  "cee_volume_kwh_cumac",
 ]);
 
-type FicheId = "BAT-TH-134" | "BAT-TH-163" | "BAT-TH-142" | "BAT-TH-139" | "BAR-TH-171" | "BAR-TH-159" | "BAR-EN-101" | "BAR-EN-102" | "BAR-EN-103" | "BAT-TH-116";
+type FicheId = "BAT-TH-134" | "BAT-TH-163" | "BAR-TH-179" | "BAT-TH-142" | "BAT-TH-139" | "BAR-TH-171" | "BAR-TH-159" | "BAR-EN-101" | "BAR-EN-102" | "BAR-EN-103" | "BAT-TH-116";
 
 interface FicheConfig {
   id: FicheId;
@@ -116,6 +127,14 @@ const FICHES: FicheConfig[] = [
     description:
       "Mise en place d'une pompe à chaleur de type air/eau pour le chauffage des locaux en bâtiment tertiaire existant.",
     secteur: "Tertiaire",
+  },
+  {
+    id: "BAR-TH-179",
+    titre: "BAR-TH-179",
+    sousTitre: "Pompe à chaleur collective de type air/eau",
+    description:
+      "Mise en place d'une ou plusieurs PAC air/eau (≤ 400 kW chacune) pour le chauffage collectif, avec ou sans ECS, en immeuble résidentiel collectif existant.",
+    secteur: "Résidentiel collectif",
   },
   {
     id: "BAT-TH-142",
@@ -364,6 +383,10 @@ const METHODES_PAR_FICHE: Record<FicheId, MethodeOption[]> = {
     { id: "DJU", label: "Calcul simplifié (G × V × ΔT)", description: "Méthode 3CL — besoin = G × V × DJU × 24, conso = besoin / SCOP" },
     { id: "BIN", label: "Méthode bin SCOP", description: "Pondération heures × COP par bin (NF EN 14825)" },
     { id: "FORFAITAIRE_CEE", label: "Forfait CEE BAT-TH-163", description: "Forfait par zone climatique × puissance × surface" },
+  ],
+  "BAR-TH-179": [
+    { id: "BIN", label: "Bins climatiques — couverture PAC / charge heure par heure", description: "Calcule le taux de couverture annuel et le point de bivalence (item h de la fiche)" },
+    { id: "DJU", label: "Calcul simplifié G × V × DJU (couverture saisie)", description: "Besoin = G × V × DJU, taux de couverture renseigné manuellement" },
   ],
   "BAT-TH-142": [
     { id: "BILAN_THERMIQUE", label: "Méthode forfaitaire (3% d'économie par °C de gradient réduit)", description: "Économie linéaire 3% par °C de gradient réduit (max 30%)" },
@@ -1164,6 +1187,467 @@ const QUESTIONNAIRE_163: QuestionSection[] = [
         label: "Conclusion et avis technique du bureau d'étude",
         type: "textarea",
         placeholder: "Synthèse de la note de dimensionnement :\n- Confirmer que le dimensionnement de la PAC est adapté aux déperditions du bâtiment\n- Confirmer que le gain énergétique est justifié par les calculs\n- Confirmer la conformité à la fiche CEE BAT-TH-163\n- Émettre un avis favorable (ou défavorable avec réserves)\n- Mentionner les points d'attention éventuels",
+        colSpan: 2,
+        required: true,
+      },
+    ],
+  },
+];
+
+// ─── BAR-TH-179 — PAC collective air/eau (résidentiel collectif) ─────
+// Structure calquée sur BAT-TH-163, adaptée à la fiche BAR-TH-179 vA81-2.
+// Les items a) → j) exigés pour l'« étude préalable de dimensionnement »
+// (§3 de la fiche) sont repérés dans les aides des champs.
+
+const PHOTO_CATEGORIES_179 = [
+  "Plaque signalétique PAC (Prated, ηs)",
+  "Unité(s) extérieure(s) installée(s)",
+  "Implantation (toiture terrasse / au sol)",
+  "Chaufferie avant travaux",
+  "Chaufferie après travaux",
+  "Générateur(s) conservé(s) en appoint",
+  "Régulation / automate de cascade",
+  "Ballon tampon / préparateur ECS",
+  "Émetteurs (échantillon d'appartements)",
+  "Autre",
+];
+
+const OPTIONS_APPLICATION_179 = [
+  "Basse température (ηs à 35 °C — seuil 126 %)",
+  "Moyenne ou haute température (ηs à 55 °C — seuil 111 %)",
+];
+
+const OPTIONS_APPOINT_179 = [
+  "Chaudière(s) existante(s) conservée(s)",
+  "Chaudière gaz à condensation neuve",
+  "Appoint électrique (résistance)",
+  "Aucun (PAC seule)",
+];
+
+const QUESTIONNAIRE_179: QuestionSection[] = [
+  {
+    titre: "1. Informations du projet",
+    description: "Bénéficiaire, lieu de l'opération et auteur du dimensionnement — items a) et b) de l'étude préalable",
+    fields: [
+      { id: "ref_projet", label: "Référence du projet", type: "text", placeholder: "Ex: ND-2026-XXX", required: true },
+      { id: "date_note", label: "Date de l'étude", type: "date", required: true, help: "L'étude doit être datée et signée par le professionnel." },
+      { id: "date_visite", label: "Date de visite technique", type: "date", required: true },
+      { id: "date_engagement", label: "Date d'engagement prévue (acceptation du devis)", type: "date", required: true, help: "L'étude est remise au bénéficiaire à l'engagement. Fiche applicable aux opérations engagées jusqu'au 31/12/2030." },
+      { id: "redacteur", label: "Rédacteur de l'étude", type: "text", placeholder: "Nom de l'ingénieur / technicien", required: true },
+      {
+        id: "client_type",
+        label: "Type de bénéficiaire",
+        type: "select",
+        options: ["Syndicat des copropriétaires", "Bailleur social", "Bailleur privé / foncière", "Collectivité", "Autre personne morale"],
+        required: true,
+      },
+      { id: "client_nom", label: "Bénéficiaire (raison sociale)", type: "text", placeholder: "Ex: SDC Résidence Les Tilleuls", required: true, help: "Item a) de l'étude." },
+      { id: "client_siret", label: "SIRET du bénéficiaire", type: "text", placeholder: "Ex: 123 456 789 00012" },
+      { id: "client_contact", label: "Interlocuteur", type: "text", placeholder: "Syndic, gestionnaire technique…" },
+      { id: "nom_site", label: "Nom de la copropriété / résidence", type: "text", placeholder: "Ex: Résidence Les Tilleuls" },
+      { id: "adresse_beneficiaire", label: "Adresse du bénéficiaire", type: "text", placeholder: "Adresse du siège / du syndic", required: true, colSpan: 2, help: "Item a) de l'étude." },
+      { id: "adresse", label: "Adresse du lieu de l'opération", type: "text", placeholder: "Si différente de l'adresse du bénéficiaire", required: true, colSpan: 2 },
+      { id: "dimensionneur_raison_sociale", label: "Professionnel / bureau d'étude ayant dimensionné", type: "text", placeholder: "Raison sociale", required: true, help: "Item b) de l'étude." },
+      { id: "dimensionneur_adresse", label: "Adresse du professionnel / bureau d'étude", type: "text", placeholder: "Adresse complète", required: true },
+    ],
+  },
+  {
+    titre: "2. Caractéristiques du bâtiment",
+    description: "Immeuble résidentiel collectif existant — items c) et e) de l'étude préalable",
+    fields: [
+      {
+        id: "type_residence",
+        label: "Type de bâtiment",
+        type: "select",
+        options: ["Copropriété", "Logement social (bailleur)", "Immeuble locatif privé", "Résidence étudiante / seniors", "Autre résidentiel collectif"],
+        required: true,
+      },
+      {
+        id: "batiment_existant_2ans",
+        label: "Bâtiment existant depuis plus de 2 ans",
+        type: "select",
+        options: ["Oui", "Non"],
+        required: true,
+        help: "Condition de l'attestation sur l'honneur, appréciée à la date d'engagement.",
+      },
+      { id: "annee_construction", label: "Année de construction", type: "number", placeholder: "Ex: 1972", required: true },
+      { id: "nb_batiments", label: "Nombre de bâtiments desservis", type: "number", placeholder: "Ex: 2" },
+      { id: "nb_logements_total", label: "Nombre total de logements", type: "number", placeholder: "Ex: 48" },
+      {
+        id: "nb_appartements_chauffes",
+        label: "Appartements chauffés par la (les) PAC",
+        type: "number",
+        placeholder: "Ex: 48",
+        required: true,
+        help: "Appartements dont les émetteurs sont alimentés par la (les) PAC installée(s). C'est le N du calcul CEE.",
+      },
+      { id: "surface_chauffee", label: "Surface habitable chauffée", type: "number", placeholder: "Ex: 3200", unit: "m²", required: true, help: "Item c) de l'étude." },
+      { id: "nb_niveaux", label: "Nombre de niveaux chauffés", type: "number", placeholder: "Ex: 6" },
+      { id: "hauteur_sous_plafond", label: "Hauteur sous plafond moyenne", type: "number", placeholder: "Ex: 2.5", unit: "m" },
+      { id: "volume_chauffe", label: "Volume chauffé", type: "number", placeholder: "Calculé auto si vide", unit: "m³" },
+      {
+        id: "zone_climatique",
+        label: "Zone climatique",
+        type: "select",
+        options: ["H1a — Nord", "H1b — Nord-Est", "H1c — Est", "H2a — Nord-Ouest", "H2b — Ouest", "H2c — Sud-Ouest", "H2d — Centre", "H3 — Méditerranée"],
+        required: true,
+      },
+      { id: "altitude", label: "Altitude", type: "number", placeholder: "Ex: 150", unit: "m" },
+      { id: "temp_base", label: "Température extérieure de base (Tbase)", type: "number", placeholder: "Ex: -7", unit: "°C", required: true, help: "Item e) de l'étude — selon la zone et l'altitude (NF EN 12831)." },
+      {
+        id: "isolation_murs",
+        label: "Isolation des murs",
+        type: "select",
+        options: ["Non isolés", "Isolation intérieure (ITE)", "Isolation extérieure (ITE)", "Isolation répartie", "Inconnu"],
+      },
+      {
+        id: "isolation_toiture",
+        label: "Isolation de la toiture",
+        type: "select",
+        options: ["Non isolés", "Combles perdus isolés", "Rampants isolés", "Toiture terrasse isolée", "Inconnu"],
+      },
+      {
+        id: "type_vitrage",
+        label: "Type de vitrage",
+        type: "select",
+        options: ["Simple vitrage", "Double vitrage ancien (avant 2000)", "Double vitrage performant", "Triple vitrage", "Mixte"],
+      },
+      { id: "surface_murs_ext", label: "Surface de façades", type: "number", placeholder: "Calculé auto si vide", unit: "m²" },
+      { id: "taux_vitrage", label: "Taux de vitrage des façades", type: "number", placeholder: "Ex: 20", unit: "%", help: "Défaut : 20 % en logement collectif." },
+      { id: "surface_toiture", label: "Surface de toiture", type: "number", placeholder: "Calculé auto si vide", unit: "m²" },
+      {
+        id: "ventilation",
+        label: "Système de ventilation",
+        type: "select",
+        options: ["VMC simple flux autoréglable", "VMC hygroréglable", "VMC double flux", "Ventilation naturelle (conduits / ouvrants)"],
+      },
+      { id: "taux_renouvellement_air", label: "Taux de renouvellement d'air", type: "number", placeholder: "Déduit de la ventilation si vide", unit: "vol/h", help: "0,5 autoréglable · 0,35 hygroréglable · 0,2 double flux (équivalent) · 0,8 naturelle." },
+      {
+        id: "description_batiment",
+        label: "Description complémentaire",
+        type: "textarea",
+        placeholder: "Structure, cages d'escalier, locaux non chauffés (caves, parkings), travaux d'enveloppe réalisés ou programmés (plan pluriannuel de travaux)…",
+        colSpan: 2,
+      },
+    ],
+  },
+  {
+    titre: "3. Chaufferie et émetteurs existants",
+    description: "Installation collective avant travaux — item c) de l'étude (types d'émetteurs)",
+    fields: [
+      {
+        id: "energie_existante",
+        label: "Énergie de chauffage existante",
+        type: "select",
+        options: ["Gaz naturel", "Fioul domestique", "Électricité (effet Joule)", "GPL", "Réseau de chaleur", "Bois", "Autre"],
+        required: true,
+      },
+      {
+        id: "type_generateur_existant",
+        label: "Type de générateur existant",
+        type: "select",
+        options: ["Chaudière standard", "Chaudière basse température", "Chaudière condensation", "PAC existante (à remplacer)", "Autre"],
+        required: true,
+      },
+      { id: "nb_generateurs_existants", label: "Nombre de générateurs", type: "number", placeholder: "Ex: 2" },
+      { id: "marque_generateur_existant", label: "Marque / modèle", type: "text", placeholder: "Ex: Viessmann Vitocrossal" },
+      { id: "annee_generateur_existant", label: "Année d'installation", type: "number", placeholder: "Ex: 1998" },
+      { id: "puissance_existante", label: "Puissance installée totale", type: "number", placeholder: "Ex: 400", unit: "kW", required: true },
+      { id: "rendement_existant", label: "Rendement saisonnier du générateur", type: "number", placeholder: "Ex: 82", unit: "%", help: "Sur PCI. Laisser vide pour la valeur forfaitaire du type de générateur." },
+      {
+        id: "emetteurs",
+        label: "Émetteurs de chaleur",
+        type: "select",
+        options: BAR_TH_179.EMETTEURS_179.slice(),
+        required: true,
+        help: "Plancher / plafond / mur chauffant et ventilo-convecteurs à eau : application réputée basse température. Tous les autres émetteurs (y compris radiateurs « BT » 45 °C et solutions mixtes) : moyenne/haute température.",
+      },
+      { id: "temp_regime_existant", label: "Régime d'eau actuel (départ/retour)", type: "text", placeholder: "Ex: 70/50 °C", required: true },
+      {
+        id: "distribution_existante",
+        label: "Réseau de distribution",
+        type: "select",
+        options: ["Bitube — colonnes montantes", "Monotube", "Distribution horizontale par logement (collecteurs)", "Autre"],
+      },
+      {
+        id: "comptage_individuel",
+        label: "Individualisation des frais de chauffage",
+        type: "select",
+        options: ["Oui — répartiteurs de frais", "Oui — compteurs d'énergie thermique", "Non", "Exemption justifiée"],
+      },
+      {
+        id: "ecs_existante",
+        label: "Production d'ECS existante",
+        type: "select",
+        options: ["Collective — par la chaufferie", "Collective — production séparée", "Individuelle (ballons électriques)", "Individuelle (chaudières gaz)", "Autre"],
+      },
+      { id: "conso_chauffage_existante", label: "Consommation annuelle de chauffage (+ ECS si collective)", type: "number", placeholder: "Ex: 520", unit: "MWh/an", help: "Moyenne des 3 dernières saisons, corrigée du climat si possible." },
+      { id: "source_conso", label: "Source de la donnée", type: "select", options: ["Factures énergétiques (3 ans)", "Relevés P1 exploitant", "DPE collectif / audit", "Estimation par calcul"] },
+      {
+        id: "etat_installation_existante",
+        label: "État et observations",
+        type: "textarea",
+        placeholder: "État de la chaufferie, des colonnes, de l'équilibrage, du calorifugeage, désordres signalés par les occupants, contrat d'exploitation (P1/P2/P3)…",
+        colSpan: 2,
+      },
+    ],
+  },
+  {
+    titre: "4. PAC air/eau collective(s) projetée(s)",
+    description: "Usage, application et caractéristiques de chaque PAC — items d), g) et i) de l'étude",
+    fields: [
+      {
+        id: "usage_pac",
+        label: "Usage de la (des) PAC",
+        type: "select",
+        options: ["Chauffage seul", "Chauffage et eau chaude sanitaire"],
+        required: true,
+        help: "Une PAC dimensionnée pour la seule ECS n'est pas éligible (relève de BAR-TH-169).",
+      },
+      {
+        id: "application_pac",
+        label: "Application de température déclarée",
+        type: "select",
+        options: OPTIONS_APPLICATION_179,
+        required: true,
+        help: "Doit correspondre à l'application réputée par la fiche selon les émetteurs et l'usage. Figure sur la facture.",
+      },
+      { id: "temp_depart_eau", label: "Température de départ au réseau d'émetteurs", type: "number", placeholder: "Ex: 55", unit: "°C", required: true, help: "Item d) de l'étude — à Tbase." },
+      { id: "temp_retour_eau", label: "Température de retour", type: "number", placeholder: "Ex: 45", unit: "°C" },
+      { id: "temp_interieure", label: "Température intérieure de consigne", type: "number", placeholder: "Ex: 19", unit: "°C", required: true, help: "Item d) de l'étude." },
+      {
+        id: "fluide_frigorigene",
+        label: "Fluide frigorigène",
+        type: "select",
+        options: ["R-290 (propane)", "R-32", "R-454B", "R-744 (CO₂)", "R-1234ze", "R-410A", "Autre"],
+        required: true,
+      },
+      {
+        id: "implantation_pac",
+        label: "Implantation des unités extérieures",
+        type: "select",
+        options: ["Toiture terrasse", "Au sol (cour, parking)", "Local technique ventilé", "Autre"],
+        required: true,
+      },
+      { id: "niveau_sonore", label: "Puissance acoustique (unité extérieure)", type: "number", placeholder: "Ex: 72", unit: "dB(A)", help: "Vérifier l'émergence réglementaire vis-à-vis des logements voisins." },
+      {
+        id: "justification_choix",
+        label: "Justification du choix des PAC",
+        type: "textarea",
+        placeholder: "Adéquation aux déperditions, compatibilité avec le régime d'eau des émetteurs, ηs, contraintes d'implantation (structure de la toiture, acoustique, accès maintenance), stratégie de cascade avec l'appoint…",
+        colSpan: 2,
+        required: true,
+      },
+    ],
+    multiGroup: {
+      label: "PAC",
+      countKey: "nb_pac_multi",
+      minCount: 1,
+      maxCount: 8,
+      templateFields: [
+        { id: "marque_pac", label: "Marque", type: "text", placeholder: "Ex: Daikin, Carrier, Viessmann…", required: true },
+        { id: "reference_pac", label: "Référence", type: "text", placeholder: "Référence constructeur", required: true },
+        {
+          id: "prated_pac",
+          label: "Puissance thermique nominale (Prated)",
+          type: "number",
+          placeholder: "Ex: 120",
+          unit: "kW",
+          required: true,
+          help: "Selon le règlement (UE) 813/2013, climat moyen, à −10 °C, pour l'application retenue. ≤ 400 kW par PAC.",
+        },
+        {
+          id: "etas_pac",
+          label: "Efficacité énergétique saisonnière (ηs)",
+          type: "number",
+          placeholder: "Ex: 135",
+          unit: "%",
+          required: true,
+          help: "ηs de la PAC seule (hors régulation), climat moyen, à 35 °C (BT) ou 55 °C (MT/HT) selon l'application.",
+        },
+        {
+          id: "puissance_tbase_pac",
+          label: "Puissance calorifique à Tbase et T° de départ",
+          type: "number",
+          placeholder: "Ex: 105",
+          unit: "kW",
+          help: "Item g) — donnée constructeur. Si vide, estimée depuis Prated (≈ +2,5 %/K).",
+        },
+        { id: "cop_tbase_pac", label: "COP à Tbase et T° de départ", type: "number", placeholder: "Ex: 2.1" },
+      ],
+    },
+  },
+  {
+    titre: "5. Chaufferie après travaux et régulation",
+    description: "Appoint, puissance utile de la chaufferie (facteur R) et hydraulique — item j) de l'étude",
+    fields: [
+      { id: "type_appoint", label: "Appoint / relève", type: "select", options: OPTIONS_APPOINT_179, required: true },
+      { id: "rendement_appoint", label: "Rendement de l'appoint", type: "number", placeholder: "Ex: 92", unit: "%", help: "Vide : valeur par défaut selon le type d'appoint." },
+      {
+        id: "puissance_chaufferie_apres",
+        label: "Puissance utile totale de la chaufferie après travaux",
+        type: "number",
+        placeholder: "Ex: 320",
+        unit: "kW",
+        required: true,
+        help: "Somme des puissances nominales des équipements de chauffage (et ECS) après travaux, PAC comprises, hors équipements de secours. Si ΣPrated PAC < 40 % de cette valeur, le volume CEE est minoré (facteur R).",
+      },
+      {
+        id: "equipements_conserves",
+        label: "Équipements conservés et justification",
+        type: "textarea",
+        placeholder: "Item j) — ex. : chaudière condensation 2015 de 250 kW conservée en relève sous le point de bivalence et en secours ; production ECS par préparateur existant…",
+        colSpan: 2,
+        required: true,
+      },
+      {
+        id: "regulation_cascade",
+        label: "Gestion PAC / appoint",
+        type: "select",
+        options: ["PAC prioritaire, appoint en relève (bivalent alternatif)", "PAC + appoint simultanés sous la bivalence (bivalent parallèle)", "Sans objet (PAC seule)"],
+        required: true,
+      },
+      { id: "marque_regulateur", label: "Régulation / automate", type: "text", placeholder: "Ex: Siemens Climatix, Trend…" },
+      {
+        id: "loi_eau",
+        label: "Loi d'eau",
+        type: "select",
+        options: ["Oui — sonde extérieure", "Oui — sonde extérieure + sondes d'ambiance témoins", "Non"],
+        required: true,
+      },
+      {
+        id: "priorite_ecs_pac",
+        label: "Régulation priorisant la PAC pour l'ECS",
+        type: "select",
+        options: ["Oui", "Non", "Sans objet (chauffage seul)"],
+        help: "Obligatoire en cas d'association d'un système déporté permettant la production d'ECS par la PAC.",
+      },
+      { id: "ballon_tampon", label: "Ballon tampon", type: "select", options: ["Oui", "Non"] },
+      { id: "volume_tampon", label: "Volume du ballon tampon", type: "number", placeholder: "Ex: 1500", unit: "L" },
+      { id: "volume_ecs", label: "Volume de stockage ECS", type: "number", placeholder: "Ex: 2000", unit: "L" },
+      {
+        id: "pompe_distribution",
+        label: "Circulateurs",
+        type: "select",
+        options: ["Vitesse variable (EEI ≤ 0,23)", "Vitesse fixe conservée", "Non applicable"],
+      },
+      {
+        id: "traitement_reseau",
+        label: "Désembouage / filtration",
+        type: "select",
+        options: ["Désembouage + filtre magnétique prévus", "Filtre seul", "Non prévu"],
+      },
+      {
+        id: "equilibrage",
+        label: "Équilibrage hydraulique",
+        type: "select",
+        options: ["Prévu (vannes d'équilibrage par colonne)", "Existant et vérifié", "Non prévu"],
+      },
+      {
+        id: "modifications_hydrauliques",
+        label: "Modifications hydrauliques prévues",
+        type: "textarea",
+        placeholder: "Bouteille de découplage, raccordement en série/parallèle avec la chaudière, calorifugeage, abaissement du régime d'eau…",
+        colSpan: 2,
+      },
+    ],
+  },
+  {
+    titre: "6. Dimensionnement et bilan énergétique",
+    description: "Déperditions à Tbase, puissance PAC, taux de couverture annuel et bilan — items f), g) et h) de l'étude",
+    fields: [
+      {
+        id: "methode_calcul",
+        label: "Méthode de calcul",
+        type: "select",
+        options: METHODES_PAR_FICHE["BAR-TH-179"].map((m) => m.label),
+        required: true,
+        help: "La méthode par bins calcule le taux de couverture annuel exigé par la fiche (item h).",
+      },
+      { id: "logiciel_calcul", label: "Logiciel utilisé (si applicable)", type: "text", placeholder: "Ex: Perrenoud, ClimaWin…" },
+      { id: "deperditions_logiciel", label: "Déperditions à Tbase issues d'un logiciel", type: "number", placeholder: "Optionnel", unit: "kW", help: "Si renseigné, remplace le calcul simplifié intégré." },
+      { id: "part_apports_gratuits", label: "Apports gratuits retenus", type: "number", placeholder: "Ex: 15", unit: "%", help: "Logement collectif : 10–20 %. Max 35 %." },
+      { id: "scop", label: "SCOP retenu", type: "number", placeholder: "Vide : dérivé de ηs", help: "Par défaut SCOP = (ηs + 3 %) × 2,5 (règlement UE 813/2013), sur la PAC la moins performante." },
+      { id: "taux_couverture", label: "Taux de couverture saisi (méthode DJU)", type: "number", placeholder: "Ex: 85", unit: "%", help: "Utilisé uniquement avec la méthode DJU ; la méthode par bins le calcule." },
+      { id: "besoin_ecs", label: "Besoins annuels ECS", type: "number", placeholder: "Vide : 2 MWh/logement", unit: "MWh/an", help: "Bouclage inclus. Uniquement si la PAC assure l'ECS." },
+      { id: "taux_couverture_ecs", label: "Part de l'ECS produite par la PAC", type: "number", placeholder: "Ex: 80", unit: "%" },
+      { id: "cop_ecs", label: "COP moyen en production ECS", type: "number", placeholder: "Vide : 75 % du SCOP" },
+      { id: "deperditions_tbase", label: "Déperditions à Tbase", type: "number", unit: "kW", required: true, help: "Item f) — calculé." },
+      { id: "puissance_pac_tbase", label: "Puissance PAC à Tbase", type: "number", unit: "kW", required: true, help: "Item g) — somme des PAC, calculé." },
+      { id: "ratio_dimensionnement", label: "Puissance PAC / déperditions", type: "number", unit: "%", help: "Repère : 70–110 % avec appoint." },
+      { id: "point_bivalence_calc", label: "Point de bivalence", type: "number", unit: "°C", help: "Vide si la PAC couvre seule jusqu'à Tbase." },
+      { id: "besoin_chauffage_calc", label: "Besoins annuels de chauffage", type: "number", unit: "MWh/an" },
+      { id: "taux_couverture_pac", label: "Taux de couverture annuel de chauffage", type: "number", unit: "%", required: true, help: "Item h) — énergie fournie par la (les) PAC / besoins de chauffage." },
+      {
+        id: "detail_calcul",
+        label: "Note de calcul",
+        type: "textarea",
+        placeholder: "Généré automatiquement à partir des saisies.",
+        colSpan: 2,
+        required: true,
+      },
+      { id: "conso_avant_travaux", label: "Consommation avant travaux", type: "number", unit: "MWh EF/an", required: true },
+      { id: "conso_apres_travaux", label: "Consommation après travaux", type: "number", unit: "MWh EF/an", required: true },
+      { id: "gain_energetique_pct", label: "Gain énergétique", type: "number", unit: "%" },
+      { id: "gain_energetique_mwh", label: "Gain annuel en énergie finale", type: "number", unit: "MWh/an" },
+      { id: "reduction_co2", label: "Réduction des émissions", type: "number", unit: "t CO₂e/an" },
+      { id: "economie_euros", label: "Économie annuelle", type: "number", unit: "€/an" },
+      { id: "cout_investissement", label: "Coût de l'opération", type: "number", placeholder: "Ex: 260000", unit: "€ HT" },
+      { id: "duree_retour", label: "Temps de retour brut", type: "number", unit: "ans" },
+      { id: "cee_volume_kwh_cumac", label: "Volume CEE (forfait fiche)", type: "number", unit: "kWh cumac", help: "Forfait par appartement × N × R — §5 de la fiche." },
+    ],
+  },
+  {
+    titre: "7. Conformité et conclusion",
+    description: "Vérification des conditions de délivrance de la fiche BAR-TH-179 et avis technique",
+    fields: [
+      {
+        id: "etude_remise",
+        label: "Remise de l'étude au bénéficiaire",
+        type: "select",
+        options: ["Remise à l'engagement de l'opération", "Remise à l'engagement puis actualisée à l'achèvement", "Non remise"],
+        required: true,
+      },
+      {
+        id: "conformite_installation_etude",
+        label: "PAC installée(s) conforme(s) aux préconisations de l'étude",
+        type: "select",
+        options: ["Oui", "Non — étude à actualiser", "À vérifier à la réception"],
+        required: true,
+      },
+      {
+        id: "conformite_installateur",
+        label: "Installateur titulaire d'un signe de qualité RGE",
+        type: "select",
+        options: ["Oui — 5° (chauffage) du décret 2014-812", "Oui — 5° et 6° (chauffage + ECS)", "Non", "En cours de vérification"],
+        required: true,
+        help: "Le domaine 6° (ECS) est requis si la PAC assure aussi l'eau chaude sanitaire.",
+      },
+      {
+        id: "preuve_realisation",
+        label: "Mentions de la preuve de réalisation",
+        type: "select",
+        options: [
+          "Facture complète : marque, référence, Prated, usage, application, ηs",
+          "Facture marque/référence + document fabricant ou organisme accrédité COFRAC",
+          "À compléter",
+        ],
+        required: true,
+      },
+      {
+        id: "non_cumul_169",
+        label: "Non-cumul avec BAR-TH-169",
+        type: "select",
+        options: ["Aucune opération BAR-TH-169 sur cette PAC", "Sans objet (chauffage seul)", "Cumul envisagé — non conforme"],
+        required: true,
+      },
+      { id: "date_installation_prevue", label: "Date de réalisation prévue", type: "date", required: true },
+      { id: "duree_vie_equipement", label: "Durée de vie conventionnelle", type: "text", placeholder: "22 ans (fiche BAR-TH-179)" },
+      {
+        id: "conclusion",
+        label: "Conclusion et avis technique",
+        type: "textarea",
+        placeholder: "Synthèse : adéquation de la puissance PAC aux déperditions, taux de couverture, rôle de l'appoint, conformité aux exigences de la fiche, réserves éventuelles.",
         colSpan: 2,
         required: true,
       },
@@ -2950,6 +3434,185 @@ function calculer116(v: FormValues): Calcul116Result | null {
   return r.ok ? r.value : null;
 }
 
+type Calcul179Result = BAR_TH_179.BarTh179Result;
+
+const RENOUVELLEMENT_PAR_VENTILATION: Record<string, number> = {
+  "VMC simple flux autoréglable": 0.5,
+  "VMC hygroréglable": 0.35,
+  "VMC double flux": 0.2,
+  "Ventilation naturelle (conduits / ouvrants)": 0.8,
+};
+
+/** Traduit les valeurs plates du formulaire en entrées typées BAR-TH-179. */
+function inputs179(v: FormValues): BAR_TH_179.BarTh179Inputs {
+  const nbPac = Math.max(1, Math.min(8, parseInt(v.nb_pac_multi || "1", 10) || 1));
+  const pacs: BAR_TH_179.Pac179[] = [];
+  for (let i = 1; i <= nbPac; i++) {
+    pacs.push({
+      marque: v[`marque_pac_${i}`] || undefined,
+      reference: v[`reference_pac_${i}`] || undefined,
+      prated: num(v[`prated_pac_${i}`]),
+      etas: num(v[`etas_pac_${i}`]),
+      puissanceTbase: num(v[`puissance_tbase_pac_${i}`]) || undefined,
+    });
+  }
+  const app = v.application_pac || "";
+  const appoint = v.type_appoint || "";
+  return {
+    methode: parseMethodeId(v.methode_calcul, "BAR-TH-179") === "DJU" ? "DJU" : "BIN",
+    surfaceChauffee: num(v.surface_chauffee),
+    nbAppartementsChauffes: num(v.nb_appartements_chauffes),
+    zoneClimatique: v.zone_climatique || "",
+    batimentPlusDeDeuxAns: v.batiment_existant_2ans === "Oui" ? true : v.batiment_existant_2ans === "Non" ? false : undefined,
+    tempBase: v.temp_base !== undefined && v.temp_base !== "" && Number.isFinite(parseFloat(v.temp_base)) ? parseFloat(v.temp_base) : undefined,
+    tempInterieure: num(v.temp_interieure) || undefined,
+    nbNiveaux: num(v.nb_niveaux) || undefined,
+    hauteurSousPlafond: num(v.hauteur_sous_plafond) || undefined,
+    volumeChauffe: num(v.volume_chauffe) || undefined,
+    surfaceToiture: num(v.surface_toiture) || undefined,
+    surfaceMursExt: num(v.surface_murs_ext) || undefined,
+    tauxVitragePct: num(v.taux_vitrage) || undefined,
+    isolationMurs: v.isolation_murs,
+    isolationToiture: v.isolation_toiture,
+    typeVitrage: v.type_vitrage,
+    tauxRenouvellementAir: num(v.taux_renouvellement_air) || RENOUVELLEMENT_PAR_VENTILATION[v.ventilation ?? ""] || undefined,
+    partApportsGratuitsPct: num(v.part_apports_gratuits) || undefined,
+    deperditionsSaisies: num(v.deperditions_logiciel) || undefined,
+    typeGenerateurExistant: v.type_generateur_existant,
+    energieExistante: v.energie_existante,
+    rendementExistantPct: num(v.rendement_existant) || undefined,
+    emetteurs: v.emetteurs,
+    usage: (v.usage_pac || "").includes("eau chaude") ? "CHAUFFAGE_ECS" : "CHAUFFAGE",
+    applicationDeclaree: app.startsWith("Basse") ? "BT" : app.startsWith("Moyenne") ? "MT_HT" : undefined,
+    tempDepart: num(v.temp_depart_eau) || undefined,
+    pacs,
+    puissanceChaufferieApres: num(v.puissance_chaufferie_apres) || undefined,
+    typeAppoint: appoint.startsWith("Chaudière(s) existante") ? "CHAUDIERE_CONSERVEE"
+      : appoint.startsWith("Chaudière gaz") ? "CHAUDIERE_NEUVE"
+      : appoint.startsWith("Appoint électrique") ? "ELECTRIQUE"
+      : appoint.startsWith("Aucun") ? "AUCUN"
+      : undefined,
+    rendementAppointPct: num(v.rendement_appoint) || undefined,
+    tauxCouverturePct: num(v.taux_couverture) || undefined,
+    scop: num(v.scop) || undefined,
+    besoinEcsMwh: num(v.besoin_ecs) || undefined,
+    tauxCouvertureEcsPct: num(v.taux_couverture_ecs) || undefined,
+    copEcs: num(v.cop_ecs) || undefined,
+    coutInvestissement: num(v.cout_investissement) || undefined,
+  };
+}
+
+function calculer179(v: FormValues): Calcul179Result | null {
+  const r = BAR_TH_179.calculer(inputs179(v));
+  return r.ok ? r.value : null;
+}
+
+/**
+ * Contenu exigé de l'étude préalable de dimensionnement (fiche BAR-TH-179 §3, items a → j).
+ * Chaque item est considéré comme renseigné si les champs listés sont remplis.
+ */
+const ETUDE_ITEMS_179: Array<{ item: string; label: string; fields: string[] }> = [
+  { item: "a", label: "Raison sociale et adresse du bénéficiaire, lieu de l'opération", fields: ["client_nom", "adresse_beneficiaire", "adresse"] },
+  { item: "b", label: "Raison sociale et adresse du professionnel ayant dimensionné", fields: ["dimensionneur_raison_sociale", "dimensionneur_adresse"] },
+  { item: "c", label: "Caractéristiques des locaux (surface chauffée, émetteurs)", fields: ["surface_chauffee", "emetteurs"] },
+  { item: "d", label: "Température de départ et température intérieure de consigne", fields: ["temp_depart_eau", "temp_interieure"] },
+  { item: "e", label: "Température de base (Tbase)", fields: ["temp_base"] },
+  { item: "f", label: "Déperditions à Tbase et à la consigne", fields: ["deperditions_tbase"] },
+  { item: "g", label: "Puissance fournie par les PAC à Tbase et T° de départ", fields: ["puissance_pac_tbase"] },
+  { item: "h", label: "Taux de couverture annuel de chauffage", fields: ["taux_couverture_pac"] },
+  { item: "i", label: "Équipements installés (marque, référence, ηs)", fields: ["marque_pac_1", "reference_pac_1", "etas_pac_1"] },
+  { item: "j", label: "Autres systèmes de la chaufferie, équipements conservés et justification", fields: ["type_appoint", "equipements_conserves"] },
+];
+
+/** Bandeau d'éligibilité BAR-TH-179 : application, seuil ηs, contrôles bloquants. */
+function Eligibilite179Panel({ values }: { values: FormValues }) {
+  const inputs = inputs179(values);
+  const calc = BAR_TH_179.calculer(inputs);
+  const issues = calc.ok ? calc.value.issues : BAR_TH_179.checkEligibilite(inputs);
+  const cee = calc.ok ? calc.value.cee : BAR_TH_179.calculerCee(inputs, issues);
+  const bloquants = issues.filter((i) => i.niveau === "bloquant");
+  const autres = issues.filter((i) => i.niveau !== "bloquant");
+  const appLabel = (a: BAR_TH_179.Application179) => (a === "BT" ? "Basse température" : "Moyenne / haute température");
+  const hasPac = inputs.pacs.some((p) => p.prated > 0 || p.etas > 0);
+
+  return (
+    <div className="rounded-xl border bg-muted/20 p-4 space-y-3" role="status" aria-live="polite">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="text-sm font-semibold">Contrôle d&apos;éligibilité BAR-TH-179</h4>
+        {hasPac && (
+          bloquants.length === 0 ? (
+            <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">Conditions remplies</Badge>
+          ) : (
+            <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">
+              {bloquants.length} point{bloquants.length > 1 ? "s" : ""} bloquant{bloquants.length > 1 ? "s" : ""}
+            </Badge>
+          )
+        )}
+      </div>
+      <dl className="grid gap-3 text-xs sm:grid-cols-3">
+        <div>
+          <dt className="text-muted-foreground">Application réputée (émetteurs + usage)</dt>
+          <dd className="font-medium">{appLabel(cee.applicationReputee)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Seuil ηs applicable</dt>
+          <dd className="font-medium">≥ {cee.seuilEtas} % (ηs à {cee.application === "BT" ? "35" : "55"} °C)</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Classe ηs retenue pour le forfait</dt>
+          <dd className="font-medium">{cee.classeRetenue?.label ?? "—"}</dd>
+        </div>
+      </dl>
+      {(bloquants.length > 0 || autres.length > 0) && (
+        <ul className="space-y-1.5 text-xs">
+          {[...bloquants, ...autres].map((i) => (
+            <li key={i.code + i.message} className="flex items-start gap-2">
+              {i.niveau === "bloquant" ? (
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" aria-hidden />
+              ) : (
+                <HelpCircle className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", i.niveau === "alerte" ? "text-amber-600" : "text-muted-foreground")} aria-hidden />
+              )}
+              <span>
+                <span className="sr-only">{i.niveau} : </span>
+                {i.message}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Checklist du contenu obligatoire de l'étude (items a → j). */
+function EtudeChecklist179({ values }: { values: FormValues }) {
+  const rows = ETUDE_ITEMS_179.map((it) => ({
+    ...it,
+    ok: it.fields.every((f) => (values[f] ?? "").toString().trim() !== ""),
+  }));
+  const done = rows.filter((r) => r.ok).length;
+  return (
+    <div className="rounded-xl border bg-muted/20 p-4 space-y-3">
+      <div className="flex items-center gap-2">
+        <h4 className="text-sm font-semibold">Contenu de l&apos;étude préalable (fiche §3, items a → j)</h4>
+        <Badge variant="outline" className="ml-auto text-[10px]">{done}/{rows.length}</Badge>
+      </div>
+      <ul className="grid gap-1.5 text-xs sm:grid-cols-2">
+        {rows.map((r) => (
+          <li key={r.item} className="flex items-start gap-2">
+            {r.ok ? (
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" aria-label="Renseigné" />
+            ) : (
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-label="À compléter" />
+            )}
+            <span><strong className="font-mono">{r.item})</strong> {r.label}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 // ─── Textes par défaut pour 3 champs rédactionnels ──────────────
 // Pré-remplissage générique cohérent, librement éditable par l'utilisateur.
 
@@ -3010,6 +3673,7 @@ Les éléments justificatifs (photographies datées, notes de calcul, fiches tec
 const QUESTIONNAIRES: Record<FicheId, QuestionSection[]> = {
   "BAT-TH-134": QUESTIONNAIRE_134,
   "BAT-TH-163": QUESTIONNAIRE_163,
+  "BAR-TH-179": QUESTIONNAIRE_179,
   "BAT-TH-142": QUESTIONNAIRE_142,
   "BAT-TH-139": QUESTIONNAIRE_139,
   "BAR-TH-171": QUESTIONNAIRE_171,
@@ -3023,6 +3687,7 @@ const QUESTIONNAIRES: Record<FicheId, QuestionSection[]> = {
 const PHOTO_CATEGORIES: Record<FicheId, string[]> = {
   "BAT-TH-134": PHOTO_CATEGORIES_134,
   "BAT-TH-163": PHOTO_CATEGORIES_163,
+  "BAR-TH-179": PHOTO_CATEGORIES_179,
   "BAT-TH-142": PHOTO_CATEGORIES_142,
   "BAT-TH-139": PHOTO_CATEGORIES_139,
   "BAR-TH-171": PHOTO_CATEGORIES_171,
@@ -3258,7 +3923,33 @@ async function generatePDF(
     // ─── Encart volume CEE calculé (après la section "gain") ───
     const hasGainField = section.fields.some((f) => f.id === "gain_energetique_mwh");
     const gainMWh = parseFloat(values.gain_energetique_mwh || "0");
-    if (hasGainField && gainMWh > 0) {
+    const c179 = fiche.id === "BAR-TH-179" && hasGainField ? calculer179(values) : null;
+    if (c179) {
+      // BAR-TH-179 : volume forfaitaire par appartement × N × R (§5 de la fiche).
+      checkPage(28);
+      const boxY = y;
+      const boxH = 22;
+      const nf = (n: number) => Math.round(n).toLocaleString("fr-FR").replace(/[\u00A0\u202F]/g, " ");
+      doc.setFillColor(240, 246, 255);
+      doc.setDrawColor(180, 200, 230);
+      doc.roundedRect(margin, boxY, contentWidth, boxH, 2, 2, "FD");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.setTextColor(30, 60, 120);
+      doc.text("Volume CEE - forfait fiche BAR-TH-179", margin + 3, boxY + 5);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(40, 40, 40);
+      const line1 = `Forfait ${nf(c179.cee.forfaitParAppartement)} kWh cumac/appartement (${c179.cee.zoneH}, ${c179.cee.usage === "CHAUFFAGE" ? "chauffage" : "chauffage + ECS"}, ${c179.cee.classeRetenue?.label ?? "classe -"})  x  N = ${c179.cee.nbAppartements}  x  R = ${c179.cee.facteurR.toFixed(2)}`;
+      const line2 = c179.cee.eligible
+        ? `Volume CEE : ${nf(c179.cumacKWh / 1000)} MWh cumac   (${nf(c179.cumacKWh)} kWh cumac)`
+        : "Volume CEE : opération non éligible en l'état (voir conditions de la fiche)";
+      doc.text(line1, margin + 3, boxY + 11);
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(30, 60, 120);
+      doc.text(line2, margin + 3, boxY + 17);
+      y = boxY + boxH + 6;
+    } else if (hasGainField && gainMWh > 0) {
       const cumac = computeCumac(fiche.id, gainMWh);
       if (cumac) {
         checkPage(28);
@@ -3418,7 +4109,9 @@ export default function NoteDimensionnement({ onBack, onSaved, existingDoc }: Pr
   // Le gain annuel en énergie finale (MWh/an) saisi par l'utilisateur,
   // combiné à la durée de vie conventionnelle de la fiche, donne le
   // volume de CEE en kWh cumac avec actualisation 4 %.
-  const cumacInfo = selectedFiche
+  // BAR-TH-179 : volume CEE forfaitaire (par appartement × N × R), jamais
+  // déduit du gain annuel — l'encart générique est remplacé par le bloc dédié.
+  const cumacInfo = selectedFiche && selectedFiche !== "BAR-TH-179"
     ? computeCumac(selectedFiche, parseFloat(values.gain_energetique_mwh || "0"))
     : null;
 
@@ -3439,6 +4132,9 @@ export default function NoteDimensionnement({ onBack, onSaved, existingDoc }: Pr
 
   // ─── Auto-calcul BAT-TH-163 ──────────────────────────────────
   const calcul163 = selectedFiche === "BAT-TH-163" ? calculer163(values) : null;
+
+  // ─── Auto-calcul BAR-TH-179 ──────────────────────────────────
+  const calcul179 = selectedFiche === "BAR-TH-179" ? calculer179(values) : null;
 
   // ─── Auto-calcul BAT-TH-142 ──────────────────────────────────
   const calcul142 = selectedFiche === "BAT-TH-142" ? calculer142(values) : null;
@@ -3584,6 +4280,58 @@ export default function NoteDimensionnement({ onBack, onSaved, existingDoc }: Pr
     }));
     setSaved(false);
   }, [selectedFiche, activeSection, calcul163]);
+
+  // ─── Pré-remplissage auto section "Dimensionnement" BAR-TH-179 ──
+  // Étape 1 : valeurs par défaut de la section 6 (méthode, Tbase de la zone).
+  const didPrefill179Ref = useRef(false);
+  useEffect(() => {
+    if (selectedFiche !== "BAR-TH-179" || activeSection !== 5) return;
+    if (didPrefill179Ref.current) return;
+    didPrefill179Ref.current = true;
+    const zoneData = values.zone_climatique ? ZONE_CLIMATIQUE_DATA[values.zone_climatique] : null;
+    setValues((prev) => {
+      const updates: FormValues = {};
+      if (!prev.methode_calcul) updates.methode_calcul = METHODES_PAR_FICHE["BAR-TH-179"][0].label;
+      if (!prev.temp_base && zoneData) updates.temp_base = String(zoneData.tBase);
+      if (!prev.temp_interieure) updates.temp_interieure = "19";
+      if (!prev.part_apports_gratuits) updates.part_apports_gratuits = "15";
+      if (!prev.duree_vie_equipement) updates.duree_vie_equipement = "22 ans (fiche BAR-TH-179)";
+      if (Object.keys(updates).length === 0) return prev;
+      return { ...prev, ...updates };
+    });
+    setSaved(false);
+  }, [selectedFiche, activeSection, values]);
+
+  // Étape 2 : report des résultats de l'étude dans les champs (items f, g, h + bilan + CEE).
+  const prevCalcul179Ref = useRef<string | null>(null);
+  useEffect(() => {
+    if (selectedFiche !== "BAR-TH-179" || activeSection !== 5 || !calcul179) return;
+    const c = calcul179;
+    const sig = `${values.methode_calcul ?? ""}|${c.deperditionsTotales.toFixed(1)}|${c.puissancePacTbase.toFixed(1)}|${c.tauxCouverture.toFixed(3)}|${c.consoApres.toFixed(1)}|${Math.round(c.cumacKWh)}|${c.dureeRetour?.toFixed(1) ?? ""}`;
+    if (prevCalcul179Ref.current === sig) return;
+    prevCalcul179Ref.current = sig;
+    setValues((prev) => ({
+      ...prev,
+      deperditions_tbase: c.deperditionsTotales.toFixed(1),
+      puissance_pac_tbase: c.puissancePacTbase.toFixed(1),
+      ratio_dimensionnement: (c.ratioDimensionnement * 100).toFixed(0),
+      point_bivalence_calc: c.pointBivalence !== null ? c.pointBivalence.toFixed(1) : "",
+      besoin_chauffage_calc: c.besoinChauffage.toFixed(1),
+      taux_couverture_pac: (c.tauxCouverture * 100).toFixed(1),
+      conso_avant_travaux: c.consoAvant.toFixed(1),
+      conso_apres_travaux: c.consoApres.toFixed(1),
+      gain_energetique_pct: c.gainPct.toFixed(1),
+      gain_energetique_mwh: c.gainMwh.toFixed(1),
+      reduction_co2: c.reductionCo2.toFixed(1),
+      economie_euros: String(Math.round(c.economiEuros)),
+      duree_retour: c.dureeRetour ? c.dureeRetour.toFixed(1) : "",
+      cee_volume_kwh_cumac: String(Math.round(c.cumacKWh)),
+      cee_cumac_calcule_kwh: String(Math.round(c.cumacKWh)),
+      cee_cumac_calcule_mwh: (c.cumacKWh / 1000).toFixed(0),
+      detail_calcul: c.detailMethode,
+    }));
+    setSaved(false);
+  }, [selectedFiche, activeSection, calcul179]);
 
   // ─── Pré-remplissage auto section "Calcul gains" BAT-TH-142 ──
   const didPrefill142Ref = useRef(false);
@@ -3995,6 +4743,28 @@ export default function NoteDimensionnement({ onBack, onSaved, existingDoc }: Pr
             ],
           });
         }
+      } else if (selectedFiche === "BAR-TH-179") {
+        const c = calculer179(values);
+        if (c) {
+          wordSections.push({
+            titre: "Résultats de l'étude de dimensionnement (BAR-TH-179)",
+            description: "Valeurs calculées à partir des saisies",
+            rows: [
+              { label: "Déperditions à Tbase (kW)", value: fmt1(c.deperditionsTotales) },
+              { label: "Puissance PAC à Tbase (kW)", value: fmt1(c.puissancePacTbase) },
+              { label: "Puissance PAC / déperditions (%)", value: fmt1(c.ratioDimensionnement * 100) },
+              { label: "Point de bivalence (°C)", value: c.pointBivalence !== null ? fmt1(c.pointBivalence) : "PAC monovalente" },
+              { label: "Taux de couverture annuel chauffage (%)", value: fmt1(c.tauxCouverture * 100) },
+              { label: "SCOP retenu / effectif", value: `${fmt2(c.scopRetenu)} / ${fmt2(c.scopEffectif)}` },
+              { label: "Conso avant / après (MWh EF/an)", value: `${fmt1(c.consoAvant)} / ${fmt1(c.consoApres)}` },
+              { label: "Gain énergétique (%)", value: fmt1(c.gainPct) },
+              { label: "Forfait (kWh cumac / appartement)", value: c.cee.forfaitParAppartement.toLocaleString("fr-FR") },
+              { label: "Appartements chauffés (N)", value: String(c.cee.nbAppartements) },
+              { label: "Facteur R", value: fmt2(c.cee.facteurR) },
+              { label: "Volume CEE (kWh cumac)", value: Math.round(c.cumacKWh).toLocaleString("fr-FR") },
+            ],
+          });
+        }
       }
 
       const formatDateMeta = (iso: string | undefined) =>
@@ -4104,6 +4874,8 @@ export default function NoteDimensionnement({ onBack, onSaved, existingDoc }: Pr
                   prevCalcul134Ref.current = null;
                   didPrefill163Ref.current = false;
                   prevCalcul163Ref.current = null;
+                  didPrefill179Ref.current = false;
+                  prevCalcul179Ref.current = null;
                   didPrefill142Ref.current = false;
                   prevCalcul142Ref.current = null;
                   didPrefill139Ref.current = false;
@@ -4496,6 +5268,88 @@ export default function NoteDimensionnement({ onBack, onSaved, existingDoc }: Pr
                     </div>
                   )}
 
+                  {/* ─── BAR-TH-179 : contrôle d'éligibilité (sections PAC, chaufferie, conformité) ─── */}
+                  {selectedFiche === "BAR-TH-179" && (currentSection.titre.startsWith("4.") || currentSection.titre.startsWith("5.") || currentSection.titre.startsWith("7.")) && (
+                    <Eligibilite179Panel values={values} />
+                  )}
+                  {selectedFiche === "BAR-TH-179" && currentSection.titre.startsWith("7.") && (
+                    <EtudeChecklist179 values={values} />
+                  )}
+
+                  {/* ─── Résultats calculés BAR-TH-179 ─── */}
+                  {selectedFiche === "BAR-TH-179" && currentSection.titre.startsWith("6.") && !calcul179 && (
+                    <div className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+                      Renseignez la surface chauffée et la zone climatique (section 2) ainsi que la puissance Prated d&apos;au moins une PAC (section 4) pour lancer l&apos;étude de dimensionnement.
+                    </div>
+                  )}
+                  {selectedFiche === "BAR-TH-179" && currentSection.titre.startsWith("6.") && calcul179 && (() => {
+                    const c = calcul179;
+                    const fr = (n: number, d = 0) => n.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+                    const kpis = [
+                      { label: "Déperditions à Tbase", value: `${fr(c.deperditionsTotales, 1)} kW`, sub: `${fr(c.deperditionsParM2)} W/m² · ${fr(c.deperditionsParLogement, 1)} kW/logt` },
+                      { label: "Puissance PAC à Tbase", value: `${fr(c.puissancePacTbase, 1)} kW`, sub: `${fr(c.ratioDimensionnement * 100)} % des déperditions` },
+                      { label: "Taux de couverture", value: `${fr(c.tauxCouverture * 100, 1)} %`, sub: c.pointBivalence !== null ? `Bivalence ${fr(c.pointBivalence, 1)} °C` : "Monovalente jusqu'à Tbase" },
+                      { label: "Gain énergie finale", value: `${fr(c.gainPct, 1)} %`, sub: `${fr(c.gainMwh, 1)} MWh/an · ${fr(c.reductionCo2, 1)} tCO₂e/an` },
+                    ];
+                    return (
+                      <div className="border-t pt-4 space-y-4">
+                        <div className="flex items-center gap-2">
+                          <div className="h-2 w-2 rounded-full bg-primary" aria-hidden />
+                          <h4 className="text-sm font-semibold">Résultats de l&apos;étude de dimensionnement</h4>
+                          <Badge variant="outline" className="ml-auto text-[10px] font-medium">
+                            {c.detailMethode.includes("bins") ? "Bins climatiques" : "G × V × DJU"}
+                          </Badge>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                          {kpis.map((kpi) => (
+                            <div key={kpi.label} className="rounded-xl border bg-card p-3">
+                              <p className="text-[11px] text-muted-foreground">{kpi.label}</p>
+                              <p className="text-lg font-semibold tabular-nums">{kpi.value}</p>
+                              <p className="text-[11px] text-muted-foreground">{kpi.sub}</p>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="text-sm font-semibold text-primary">Volume CEE — forfait BAR-TH-179</h4>
+                            {!c.cee.eligible && (
+                              <Badge className="bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">Non éligible en l&apos;état</Badge>
+                            )}
+                          </div>
+                          <div className="grid gap-3 text-sm sm:grid-cols-4">
+                            <div>
+                              <div className="text-[11px] text-muted-foreground">Forfait / appartement</div>
+                              <div className="font-semibold tabular-nums">{fr(c.cee.forfaitParAppartement)} kWh</div>
+                              <div className="text-[11px] text-muted-foreground">{c.cee.usage === "CHAUFFAGE" ? "Chauffage" : "Chauffage + ECS"} · {c.cee.zoneH} · {c.cee.classeRetenue?.label ?? "classe ηs —"}</div>
+                            </div>
+                            <div>
+                              <div className="text-[11px] text-muted-foreground">Appartements chauffés (N)</div>
+                              <div className="font-semibold tabular-nums">{c.cee.nbAppartements}</div>
+                            </div>
+                            <div>
+                              <div className="text-[11px] text-muted-foreground">Facteur R</div>
+                              <div className="font-semibold tabular-nums">{fr(c.cee.facteurR, 2)}</div>
+                              <div className="text-[11px] text-muted-foreground">ΣPrated {fr(c.cee.pratedTotal)} kW / chaufferie {fr(c.cee.puissanceChaufferieApres)} kW</div>
+                            </div>
+                            <div>
+                              <div className="text-[11px] text-muted-foreground">Volume</div>
+                              <div className="text-lg font-semibold text-primary tabular-nums">{fr(c.cumacKWh / 1000)} MWh cumac</div>
+                              <div className="text-[11px] text-muted-foreground">= {fr(c.cumacKWh)} kWh cumac</div>
+                            </div>
+                          </div>
+                          <p className="text-[11px] text-muted-foreground leading-snug border-t border-primary/20 pt-2">
+                            kWh cumac = forfait par appartement × N × R (fiche {BAR_TH_179.FICHE_179_META.version}, durée de vie 22 ans).
+                            R = ΣPrated / puissance utile de la chaufferie après travaux lorsque ce ratio est inférieur à 40 %, sinon 1.
+                            Le gain d&apos;énergie ci-dessus justifie l&apos;opération mais n&apos;entre pas dans le volume CEE.
+                          </p>
+                        </div>
+
+                        <Eligibilite179Panel values={values} />
+                      </div>
+                    );
+                  })()}
+
                   {/* ─── Résultats calculés BAT-TH-142 ─── */}
                   {selectedFiche === "BAT-TH-142" && currentSection.titre.includes("5.") && calcul142 && (
                     <div className="border-t pt-4 space-y-4">
@@ -4788,7 +5642,7 @@ export default function NoteDimensionnement({ onBack, onSaved, existingDoc }: Pr
                     return (
                       <div className="space-y-4 border-t pt-4">
                         <div className="flex items-center justify-between">
-                          <h4 className="text-sm font-semibold">{mg.label}s ({safeCount})</h4>
+                          <h4 className="text-sm font-semibold">{mg.label === mg.label.toUpperCase() ? mg.label : `${mg.label}s`} ({safeCount})</h4>
                           <div className="flex gap-2">
                             {safeCount > (mg.minCount ?? 1) && (
                               <Button
@@ -4819,7 +5673,7 @@ export default function NoteDimensionnement({ onBack, onSaved, existingDoc }: Pr
                                 onClick={() => updateValue(mg.countKey, String(safeCount + 1))}
                               >
                                 <Plus className="mr-1 h-3.5 w-3.5" />
-                                Ajouter un {mg.label.toLowerCase()}
+                                Ajouter un {mg.label === mg.label.toUpperCase() ? mg.label : mg.label.toLowerCase()}
                               </Button>
                             )}
                           </div>

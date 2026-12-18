@@ -119,7 +119,8 @@ const STATUT_LABELS: Record<ProjetStatut, string> = {
 /** CEE fiches disponibles pour simulation — kWh cumac calculés côté client */
 const CEE_FICHES = [
   { id: "BAR-TH-171", nom: "PAC air/eau (maison indiv.)", secteur: "Résidentiel" },
-  { id: "BAR-TH-159", nom: "PAC air/eau (collectif)", secteur: "Résidentiel" },
+  { id: "BAR-TH-179", nom: "PAC collective air/eau", secteur: "Résidentiel collectif" },
+  { id: "BAR-TH-159", nom: "PAC hybride", secteur: "Résidentiel" },
   { id: "BAR-EN-101", nom: "Isolation combles / toiture", secteur: "Résidentiel" },
   { id: "BAR-EN-102", nom: "Isolation murs (ITE/ITI)", secteur: "Résidentiel" },
   { id: "BAR-EN-103", nom: "Isolation plancher bas", secteur: "Résidentiel" },

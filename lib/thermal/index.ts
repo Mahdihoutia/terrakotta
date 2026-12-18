@@ -76,3 +76,4 @@ export * as BAT_TH_139 from "./cee/BAT-TH-139";
 export * as BAT_TH_116 from "./cee/BAT-TH-116";
 export * as BAT_TH_134 from "./cee/BAT-TH-134";
 export * as BAT_TH_163 from "./cee/BAT-TH-163";
+export * as BAR_TH_179 from "./cee/BAR-TH-179";

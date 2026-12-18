@@ -17,6 +17,7 @@ export const DUREE_VIE_CONV: Record<FicheId, number> = {
   "BAT-TH-142": 10, // Déstratification air
   "BAT-TH-139": 15, // Récupération de chaleur sur GF
   "BAR-TH-171": 17, // PAC air/eau résidentiel
+  "BAR-TH-179": 22, // PAC collective air/eau résidentiel collectif (vA81-2)
   "BAR-TH-159": 17, // PAC hybride résidentiel
   "BAR-EN-101": 30, // Isolation combles / toiture
   "BAR-EN-102": 25, // Isolation des murs
