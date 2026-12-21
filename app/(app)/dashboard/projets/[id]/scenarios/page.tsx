@@ -6,7 +6,7 @@ import VarianteCreateDialog from "@/components/dashboard/VarianteCreateDialog";
 import VarianteManageList from "@/components/dashboard/VarianteManageList";
 import MethodeInfo from "@/components/dashboard/MethodeInfo";
 import { calculerAides, BAREMES_VERSION } from "@/lib/aides";
-import type { Geste, FoyerDemandeur, GesteCode } from "@/lib/aides";
+import type { Geste, GesteCode } from "@/lib/aides";
 import { prisma } from "@/lib/db";
 import { buildProjetBaseline } from "@/lib/calcul-projet";
 import {
@@ -20,15 +20,6 @@ import {
   type ZoneInputMeta,
 } from "@/lib/calcul-projet-horaire";
 
-/* Foyer fallback — utilisé tant que les ressources foyer ne sont pas
- * saisies sur le projet (Précision → onglet Foyer demandeur). Catégorie
- * JAUNE (modeste) en province : valeurs neutres, mais explicitement
- * signalées dans l'UI comme "à renseigner". */
-const FOYER_FALLBACK: FoyerDemandeur = {
-  zone: "AUTRES",
-  nbPersonnes: 4,
-  rfr: 28000,
-};
 
 
 function aidesLibelle(code: string): string {
@@ -71,7 +62,6 @@ function buildDbScenario(
   v: VarianteDb,
   baseline: BaselineState | null,
   baselineIndicators: VarianteIndicators | null,
-  foyer: FoyerDemandeur | undefined,
   zoneInputs: ZoneInputMeta[],
 ): Scenario {
   const gestes: Geste[] = (v.inputs?.gestes ?? []).map((g) => ({
@@ -80,7 +70,7 @@ function buildDbScenario(
     coutHT: g.coutHT,
   }));
 
-  const aides = calculerAides(gestes, foyer);
+  const aides = calculerAides(gestes);
 
   // Si la baseline n'est pas calculable (saisie incomplète), retombe sur indicateurs neutres
   let indicateurs: Scenario["indicateurs"];
@@ -141,40 +131,14 @@ function buildDbScenario(
 export default async function ScenariosTabPage({ params }: PageProps) {
   const { id: projetId } = await params;
 
-  const [baselineRes, dbVariantes, projetFoyer] = await Promise.all([
+  const [baselineRes, dbVariantes] = await Promise.all([
     buildProjetBaseline(projetId),
     prisma.variante.findMany({
       where: { projetId, deletedAt: null, type: "VARIANTE" },
       orderBy: { createdAt: "asc" },
       select: { id: true, nom: true, description: true, inputsJson: true },
     }),
-    prisma.projet.findFirst({
-      where: { id: projetId, deletedAt: null },
-      select: {
-        categorieCible: true,
-        nbPersonnesFoyer: true,
-        rfrFoyer: true,
-        zoneRevenuFoyer: true,
-      },
-    }),
   ]);
-
-  const isParticulier = projetFoyer?.categorieCible === "PARTICULIER";
-  const foyerComplet =
-    isParticulier &&
-    projetFoyer?.nbPersonnesFoyer != null &&
-    projetFoyer?.rfrFoyer != null &&
-    projetFoyer?.zoneRevenuFoyer != null;
-  // Pour les cibles non-particulier, MPR n'est pas applicable : on passe foyer = undefined.
-  const foyer: FoyerDemandeur | undefined = !isParticulier
-    ? undefined
-    : foyerComplet
-      ? {
-          nbPersonnes: projetFoyer!.nbPersonnesFoyer!,
-          rfr: Number(projetFoyer!.rfrFoyer!),
-          zone: projetFoyer!.zoneRevenuFoyer!,
-        }
-      : FOYER_FALLBACK;
 
   const baseline = baselineRes?.baseline ?? null;
   const hasEnvelope = baselineRes?.hasEnvelope ?? false;
@@ -268,7 +232,6 @@ export default async function ScenariosTabPage({ params }: PageProps) {
       { id: v.id, nom: v.nom, description: v.description, inputs },
       baseline,
       baselineIndicators,
-      foyer,
       zoneInputs,
     );
   });
@@ -282,9 +245,6 @@ export default async function ScenariosTabPage({ params }: PageProps) {
         <h1 className="section-title-dense">Scénarios de rénovation</h1>
         <p className="text-[13px] text-tk-text-muted">
           État existant calculé depuis la saisie projet · Aides calculées sur barèmes {BAREMES_VERSION}
-          {foyer
-            ? <> · Foyer {foyer.nbPersonnes} pers., RFR {foyer.rfr.toLocaleString("fr-FR")} € ({foyer.zone === "IDF" ? "Île-de-France" : "Autres régions"})</>
-            : <> · Cible non-particulier — MaPrimeRénov&apos; non applicable</>}
           {dbVariantes.length > 0 && (
             <>
               {" "}· <span className="text-tk-primary">
@@ -299,20 +259,13 @@ export default async function ScenariosTabPage({ params }: PageProps) {
           )}
         </p>
       </div>
-      {isParticulier && !foyerComplet && (
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-4 py-2.5 text-[12px] text-amber-700 dark:text-amber-400">
-          <strong>Foyer demandeur non renseigné</strong> — les montants MaPrimeRénov&apos; affichés
-          utilisent un foyer démo ({FOYER_FALLBACK.nbPersonnes} personnes, RFR {FOYER_FALLBACK.rfr.toLocaleString("fr-FR")} €,
-          hors IDF). Ouvre <em>Précision</em> dans l&apos;onglet Calcul pour saisir les vraies ressources.
-        </div>
-      )}
       <MethodeInfo
         precision="±10 % + barèmes officiels"
         methode="Chaque variante applique ses gestes de travaux à l'état existant, puis recalcule les indicateurs (Cep, Cef, GES, DPE) avec le même moteur 3CL-DPE que l'onglet Calcul. Les aides sont chiffrées sur les barèmes officiels en vigueur."
         points={[
           "Gain énergétique = écart entre indicateurs après travaux et état existant",
           "Isolation → U cible réglementaire ; PAC → SCOP saisonnier substitué au générateur",
-          `Aides : CEE (forfait cumac × surface) + MaPrimeRénov' selon foyer — barèmes ${BAREMES_VERSION}`,
+          `Aides : CEE (forfait cumac × surface) — barèmes ${BAREMES_VERSION}`,
           "Économie annuelle = Δ conso × tarif énergie ; temps de retour = reste à charge ÷ économie",
         ]}
         calibrationHref={`/dashboard/projets/${projetId}/calibration`}

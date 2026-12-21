@@ -59,3 +59,15 @@ npx prisma migrate resolve --applied <nom_de_la_migration>
   comptes. Pré-requis pour `/api/users` et l'onglet « Utilisateurs » de la
   page paramètres. Après exécution, lancer `npx tsx prisma/seeds/admin.ts
   <email> <password>` pour créer le premier utilisateur ADMIN en DB.
+- `2026_12_18_add_pilotage_affaires.sql` — Pilotage d'affaires (lots 1 et 2) :
+  tables `interlocuteurs`, `activites`, `projet_intervenants`, `pieces_dossier`,
+  colonnes `projets.phase` / `phase_depuis` / `fiche_cee` et `jalons.phase`,
+  défaut `clients.type` = PROFESSIONNEL. Reprise : phase déduite du statut,
+  fiche CEE depuis la première aide CEE, interlocuteur principal créé depuis
+  la personne de chaque compte. Additif et idempotent. Les colonnes
+  `projets.nb_personnes_foyer`, `rfr_foyer`, `zone_revenu_foyer` (MPR) ne sont
+  plus utilisées : à supprimer une fois la nouvelle version déployée.
+- `2026_12_18_drop_foyer_demandeur.sql` — **Destructif, à n'exécuter qu'après
+  déploiement et accord explicite** : supprime les colonnes
+  `projets.nb_personnes_foyer`, `rfr_foyer`, `zone_revenu_foyer` et l'enum
+  `ZoneRevenuFoyer` (MaPrimeRénov' particuliers, hors cible B2B).

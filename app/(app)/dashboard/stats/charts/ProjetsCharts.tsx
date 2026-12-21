@@ -16,7 +16,7 @@ const STATUT_LABEL: Record<string, string> = {
   TERMINE: "Terminé", ANNULE: "Annulé",
 };
 const CATEG_LABEL: Record<string, string> = {
-  PARTICULIER: "Particulier", RESIDENTIEL_COLLECTIF: "Résidentiel coll.",
+  PARTICULIER: "Particulier (hérité)", RESIDENTIEL_COLLECTIF: "Résidentiel coll.",
   TERTIAIRE: "Tertiaire", INDUSTRIE: "Industrie", AGRICULTURE: "Agriculture",
 };
 

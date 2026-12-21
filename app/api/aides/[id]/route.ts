@@ -12,7 +12,8 @@ interface RouteContext {
 }
 
 const updateAideSchema = z.object({
-  type: z.enum(["MAPRIMERENOVATION", "CEE", "ECO_PTZ", "AIDE_LOCALE", "COUP_DE_POUCE", "AUTRE"]).optional(),
+  // Types B2B uniquement (une aide héritée garde son type tant qu'il n'est pas modifié).
+  type: z.enum(["CEE", "ECO_PTZ", "AIDE_LOCALE", "COUP_DE_POUCE", "AUTRE"]).optional(),
   nom: z.string().min(1).optional(),
   montant: z.number().nullable().optional(),
   numeroDossier: z.string().nullable().optional(),

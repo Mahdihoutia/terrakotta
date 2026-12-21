@@ -46,12 +46,18 @@ type CategorieCible =
   | "AGRICULTURE";
 
 const CATEGORIE_CIBLE_LABELS: Record<CategorieCible, string> = {
-  PARTICULIER: "Particulier",
+  PARTICULIER: "Particulier (hérité)",
   RESIDENTIEL_COLLECTIF: "Résidentiel collectif",
   TERTIAIRE: "Tertiaire",
   INDUSTRIE: "Industrie",
   AGRICULTURE: "Agriculture",
 };
+
+/** Catégories proposées à la saisie : Kilowater est exclusivement B2B.
+ *  PARTICULIER reste dans l'enum pour afficher proprement les données héritées. */
+const CATEGORIES_CIBLE_B2B = (Object.keys(CATEGORIE_CIBLE_LABELS) as CategorieCible[]).filter(
+  (c) => c !== "PARTICULIER",
+);
 
 interface Projet {
   id: string;
@@ -187,7 +193,7 @@ const EMPTY_FORM = {
   titre: "",
   description: "",
   clientId: "",
-  typeClient: "PARTICULIER" as ClientType,
+  typeClient: "PROFESSIONNEL" as ClientType,
   categorieCible: "" as CategorieCible | "",
   typeTravaux: "",
   adresseChantier: "",
@@ -625,7 +631,6 @@ export default function ProjetsPage() {
                     onChange={(e) => setForm({ ...form, typeClient: e.target.value as ClientType })}
                     className="w-full rounded-lg border border-tk-border bg-tk-surface px-3 py-2 text-sm text-tk-text"
                   >
-                    <option value="PARTICULIER">Particulier</option>
                     <option value="PROFESSIONNEL">Professionnel</option>
                     <option value="COLLECTIVITE">Collectivité</option>
                   </select>
@@ -642,14 +647,14 @@ export default function ProjetsPage() {
                     className="w-full rounded-lg border border-tk-border bg-tk-surface px-3 py-2 text-sm text-tk-text"
                   >
                     <option value="">Sélectionner…</option>
-                    {(Object.keys(CATEGORIE_CIBLE_LABELS) as CategorieCible[]).map((c) => (
+                    {CATEGORIES_CIBLE_B2B.map((c) => (
                       <option key={c} value={c}>
                         {CATEGORIE_CIBLE_LABELS[c]}
                       </option>
                     ))}
                   </select>
                   <p className="text-[10.5px] text-tk-text-faint">
-                    Conditionne l&apos;éligibilité MaPrimeRénov&apos; (particulier uniquement).
+                    Détermine notamment la fiche CEE applicable.
                   </p>
                 </div>
                 <div className="space-y-1.5">
@@ -976,7 +981,7 @@ export default function ProjetsPage() {
                         className="focus-ring w-full rounded-lg border border-tk-border bg-tk-surface px-2 py-1.5 text-sm text-tk-text"
                       >
                         <option value="">Toutes</option>
-                        {(Object.keys(CATEGORIE_CIBLE_LABELS) as CategorieCible[]).map((k) => (
+                        {CATEGORIES_CIBLE_B2B.map((k) => (
                           <option key={k} value={k}>
                             {CATEGORIE_CIBLE_LABELS[k]}
                           </option>

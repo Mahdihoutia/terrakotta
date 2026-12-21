@@ -122,7 +122,7 @@ const SECTIONS: QuestionSection[] = [
       { id: "client_nom", label: "Nom / Raison sociale", type: "text", placeholder: "Nom complet", required: true },
       {
         id: "client_type", label: "Type de client", type: "select", required: true,
-        options: ["Particulier", "Professionnel", "Collectivité", "Copropriété"],
+        options: ["Professionnel", "Collectivité", "Copropriété"],
       },
       { id: "client_adresse", label: "Adresse", type: "text", placeholder: "Adresse complète", colSpan: 2 },
       { id: "client_telephone", label: "Téléphone", type: "text", placeholder: "06 XX XX XX XX" },
@@ -183,10 +183,8 @@ const SECTIONS: QuestionSection[] = [
     titre: "5. Aides financières mobilisables",
     description: "Informations sur les aides et subventions applicables",
     fields: [
-      // MPR masqué : le composant Devis est standalone (sans projet lié) — traité
-      // comme non-PARTICULIER conformément au gating MaPrimeRénov'.
       { id: "cee_montant", label: "Prime CEE estimée", type: "number", placeholder: "0", unit: "€" },
-      { id: "autres_aides", label: "Autres aides (collectivités, ANAH...)", type: "text", placeholder: "Préciser les aides complémentaires", colSpan: 2 },
+      { id: "autres_aides", label: "Autres aides (collectivités, Fonds Chaleur...)", type: "text", placeholder: "Préciser les aides complémentaires", colSpan: 2 },
       { id: "reste_a_charge", label: "Reste à charge estimé", type: "number", placeholder: "0", unit: "€" },
       {
         id: "notes_aides", label: "Notes sur les aides", type: "textarea",
@@ -520,7 +518,6 @@ async function generatePDF(
 
   // ─── F. Bloc aides financières (carte verte) ───────────────
   const aidesItems: string[] = [];
-  // Bloc MPR retiré : DevisDocument standalone est traité non-PARTICULIER.
   if (has(values.cee_montant) && parseFloat(values.cee_montant) > 0) {
     aidesItems.push(`Prime CEE — ${fmtEur(parseFloat(values.cee_montant) || 0)}`);
   }
@@ -1439,6 +1436,12 @@ export default function DevisDocument({ onBack, onSaved, existingDoc }: Props) {
                               className="w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                             >
                               <option value="">— Sélectionner —</option>
+                              {/* Valeur héritée retirée des options (ex. « Particulier ») : affichée sans être proposée. */}
+                              {values[field.id] && !field.options?.includes(values[field.id]) && (
+                                <option value={values[field.id]} disabled>
+                                  {values[field.id]} (valeur héritée)
+                                </option>
+                              )}
                               {field.options?.map((opt) => (
                                 <option key={opt} value={opt}>{opt}</option>
                               ))}

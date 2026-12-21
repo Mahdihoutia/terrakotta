@@ -10,8 +10,9 @@ interface MonthlyPoint { label: string; deposees: number; accordees: number }
 interface TypePoint { type: string; count: number; montant: number }
 interface AcceptationAides { accorde: number; refuse: number; enInstruction: number }
 
+/** Aides B2B. Une valeur d'enum héritée (aide particulier) s'affiche « Autre (hérité) ». */
 const TYPE_LABEL: Record<string, string> = {
-  MAPRIMERENOVATION: "MaPrimeRénov'", CEE: "CEE", ECO_PTZ: "Éco-PTZ",
+  CEE: "CEE", ECO_PTZ: "Éco-PTZ",
   AIDE_LOCALE: "Aide locale", COUP_DE_POUCE: "Coup de pouce", AUTRE: "Autre",
 };
 
@@ -36,7 +37,7 @@ export function AidesMonthlyChart({ data }: { data: MonthlyPoint[] }) {
 
 export function AidesParTypeChart({ data }: { data: TypePoint[] }) {
   if (data.length === 0) return <EmptyChart />;
-  const mapped = data.map((d) => ({ name: TYPE_LABEL[d.type] ?? d.type, value: d.count }));
+  const mapped = data.map((d) => ({ name: TYPE_LABEL[d.type] ?? "Autre (hérité)", value: d.count }));
   return (
     <div className="h-[320px]">
       <ResponsiveContainer width="100%" height="100%">

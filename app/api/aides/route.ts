@@ -5,7 +5,8 @@ import { MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
 
 const createAideSchema = z.object({
   projetId: z.string().min(1, "Le projet est requis"),
-  type: z.enum(["MAPRIMERENOVATION", "CEE", "ECO_PTZ", "AIDE_LOCALE", "COUP_DE_POUCE", "AUTRE"]),
+  // Types B2B uniquement : la valeur d'enum héritée (aide particulier) n'est plus acceptée.
+  type: z.enum(["CEE", "ECO_PTZ", "AIDE_LOCALE", "COUP_DE_POUCE", "AUTRE"]),
   nom: z.string().min(1, "Le nom de l'aide est requis"),
   montant: z.number().nullable().optional(),
   numeroDossier: z.string().nullable().optional(),

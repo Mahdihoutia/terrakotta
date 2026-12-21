@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
-import { MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
+import { SYNTHESE_VIDE, loadSyntheseComptes } from "@/lib/affaires/synthese-comptes";
 
 /** GET /api/clients — Liste tous les clients */
 export async function GET(request: Request) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { searchParams } = new URL(request.url);
   const type = searchParams.get("type");
 
@@ -14,11 +18,17 @@ export async function GET(request: Request) {
       ...(type && type !== "TOUS" ? { type: type as never } : {}),
     },
     include: {
-      projets: { where: { deletedAt: null }, select: { id: true } },
-      devis: { where: { deletedAt: null }, select: { id: true } },
+      _count: {
+        select: {
+          projets: { where: { deletedAt: null } },
+          devis: { where: { deletedAt: null } },
+        },
+      },
     },
     orderBy: { createdAt: "desc" },
   });
+
+  const syntheses = await loadSyntheseComptes(clients.map((c) => c.id));
 
   const serialized = clients.map((c) => ({
     id: c.id,
@@ -38,10 +48,11 @@ export async function GET(request: Request) {
     statut: c.statut,
     budgetEstime: c.budgetEstime ? Number(c.budgetEstime) : null,
     notes: c.notes,
-    projetsCount: c.projets.length,
-    devisCount: c.devis.length,
+    projetsCount: c._count.projets,
+    devisCount: c._count.devis,
     dateCreation: c.createdAt.toISOString().split("T")[0],
     dateMiseAJour: c.updatedAt.toISOString().split("T")[0],
+    synthese: syntheses.get(c.id) ?? SYNTHESE_VIDE,
   }));
 
   return NextResponse.json(serialized);
@@ -70,7 +81,7 @@ const createClientSchema = z.object({
   raisonSociale: nullableString,
   siret: nullableString,
   fonction: nullableString,
-  type: z.enum(["PARTICULIER", "PROFESSIONNEL", "COLLECTIVITE"]).default("PARTICULIER"),
+  type: z.enum(["PARTICULIER", "PROFESSIONNEL", "COLLECTIVITE"]).default("PROFESSIONNEL"),
   source: z.enum(["SITE_WEB", "RECOMMANDATION", "RESEAU", "DEMARCHAGE", "AUTRE"]).default("SITE_WEB"),
   statut: z.enum(["NOUVEAU", "CONTACTE", "QUALIFIE", "PROPOSITION", "GAGNE", "PERDU"]).default("NOUVEAU"),
   budgetEstime: z.number().nullish(),

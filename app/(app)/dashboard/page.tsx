@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { ArrowUpRight, Sparkles } from "lucide-react";
 import KpiCard from "@/components/dashboard/KpiCard";
-import TodayWidget from "@/components/dashboard/TodayWidget";
+import MaSemaine from "@/components/dashboard/pilotage/MaSemaine";
+import PipelineAffaires from "@/components/dashboard/pilotage/PipelineAffaires";
+import DossiersBloques from "@/components/dashboard/pilotage/DossiersBloques";
+import PlanningChantiers from "@/components/dashboard/pilotage/PlanningChantiers";
+import { loadPilotage, type Pilotage } from "@/lib/affaires/pilotage";
 import LeadsChart from "@/components/dashboard/LeadsChart";
 import RecentLeads from "@/components/dashboard/RecentLeads";
 import AgentStatusCard from "@/components/dashboard/AgentStatusCard";
@@ -257,7 +261,13 @@ async function fetchKpis() {
 }
 
 export default async function DashboardPage() {
-  const { row1, row2, projetsRecents } = await fetchKpis();
+  const [{ row1, row2, projetsRecents }, pilotage] = await Promise.all([
+    fetchKpis(),
+    loadPilotage().catch((e: unknown): Pilotage | null => {
+      console.error("[dashboard] pilotage", e);
+      return null;
+    }),
+  ]);
 
   return (
     <div className="mx-auto w-full max-w-[1400px] space-y-8">
@@ -283,9 +293,8 @@ export default async function DashboardPage() {
               Vue d&apos;ensemble
             </h1>
             <p className="section-subtitle max-w-2xl">
-              Suivez vos indicateurs clés, l&apos;activité commerciale de votre
-              bureau d&apos;étude et l&apos;avancement de vos projets en
-              rénovation énergétique.
+              Vos actions de la semaine, l&apos;avancement des affaires et des
+              chantiers, et le portefeuille CEE en un coup d&apos;œil.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -301,15 +310,57 @@ export default async function DashboardPage() {
         </div>
       </section>
 
-      {/* ── À faire aujourd'hui ─────────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          kicker="Aujourd'hui"
-          title="Ce qu'il vous reste à faire"
-          subtitle="Jalons, devis, rendez-vous et leads à traiter en priorité"
-        />
-        <TodayWidget />
-      </section>
+      {pilotage ? (
+        <>
+          {/* ── Ma semaine ─────────────────────────────────────── */}
+          <section className="space-y-4">
+            <SectionHeader
+              kicker="Cette semaine"
+              title="Ma semaine"
+              subtitle="Actions en retard, échéances des 7 prochains jours et rendez-vous terrain"
+              action={
+                <Link href="/dashboard/calendrier" className="btn-ghost focus-ring">
+                  Agenda
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              }
+            />
+            <MaSemaine semaine={pilotage.semaine} />
+          </section>
+
+          {/* ── Affaires ───────────────────────────────────────── */}
+          <section className="space-y-4">
+            <SectionHeader
+              kicker="Affaires"
+              title="Pipeline et portefeuille CEE"
+              subtitle={`${pilotage.affairesActives} affaire${pilotage.affairesActives > 1 ? "s" : ""} active${pilotage.affairesActives > 1 ? "s" : ""}, de la qualification au versement de la prime`}
+              action={
+                <Link href="/dashboard/projets" className="btn-ghost focus-ring">
+                  Toutes les affaires
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              }
+            />
+            <PipelineAffaires pipeline={pilotage.pipeline} portefeuille={pilotage.portefeuille} />
+            <DossiersBloques bloques={pilotage.bloques} total={pilotage.nbBloques} />
+          </section>
+
+          {/* ── Chantiers ──────────────────────────────────────── */}
+          <section className="space-y-4">
+            <SectionHeader
+              kicker="Chantiers"
+              title="Planning"
+              subtitle="Chantiers datés sur les 6 prochains mois"
+            />
+            <PlanningChantiers planning={pilotage.planning} />
+          </section>
+        </>
+      ) : (
+        <p role="alert" className="card-premium p-5 text-[13px] text-tk-text-muted">
+          Le pilotage des affaires n&apos;a pas pu être chargé. Rechargez la page ; si le problème
+          persiste, vérifiez la connexion à la base de données.
+        </p>
+      )}
 
       {/* ── KPIs principaux ─────────────────────────────────── */}
       <section className="space-y-4">

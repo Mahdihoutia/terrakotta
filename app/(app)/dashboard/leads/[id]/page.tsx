@@ -51,7 +51,7 @@ const SOURCE_LABELS: Record<LeadSource, string> = {
 };
 
 const TYPE_LABELS: Record<ClientType, string> = {
-  PARTICULIER: "Particulier",
+  PARTICULIER: "Particulier (hérité)",
   PROFESSIONNEL: "Professionnel",
   COLLECTIVITE: "Collectivité",
 };
@@ -90,7 +90,7 @@ export default function LeadDetailPage({ params }: Props) {
     raisonSociale: "",
     siret: "",
     fonction: "",
-    type: "PARTICULIER" as ClientType,
+    type: "PROFESSIONNEL" as ClientType,
     source: "SITE_WEB" as LeadSource,
     statut: "NOUVEAU" as LeadStatus,
     budgetEstime: "",
@@ -554,7 +554,11 @@ export default function LeadDetailPage({ params }: Props) {
                 onChange={(e) => setForm({ ...form, type: e.target.value as ClientType })}
                 className={inputClass}
               >
-                <option value="PARTICULIER">Particulier</option>
+                {form.type === "PARTICULIER" && (
+                  <option value="PARTICULIER" disabled>
+                    Particulier (hérité)
+                  </option>
+                )}
                 <option value="PROFESSIONNEL">Professionnel</option>
                 <option value="COLLECTIVITE">Collectivité</option>
               </select>

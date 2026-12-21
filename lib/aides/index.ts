@@ -1,10 +1,9 @@
 export * from "./types";
 export {
   BAREMES_VERSION,
-  categorieMaPrimeRenov,
-  PLAFOND_MPR_PCT_TTC,
   ECO_PTZ_PLAFONDS,
   ECO_PTZ_BOUQUET_GLOBAL,
+  GESTES_ECO_PTZ,
   TVA_REDUITE,
   TVA_NORMALE,
   GESTES_TVA_REDUITE,

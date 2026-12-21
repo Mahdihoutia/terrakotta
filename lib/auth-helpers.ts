@@ -73,6 +73,9 @@ export function withAuthErrors<TArgs extends unknown[]>(
   };
 }
 
+/** Rôles autorisés à lire les données du dashboard : tout utilisateur connecté. */
+export const READ_ROLES: Role[] = Object.values(Role);
+
 /** Rôles autorisés à muter (POST/PATCH/DELETE par défaut). */
 export const MUTATION_ROLES: Role[] = [Role.ADMIN, Role.COLLABORATEUR];
 

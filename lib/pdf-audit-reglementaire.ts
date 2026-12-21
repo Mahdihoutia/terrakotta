@@ -220,7 +220,6 @@ export function generateAuditReglementairePdf(data: AuditReglementaireData): Uin
             "Scénario",
             "Coût HT",
             "Prime CEE",
-            "MPR",
             "Autres aides",
             "Reste à charge",
             "TRI",
@@ -230,7 +229,6 @@ export function generateAuditReglementairePdf(data: AuditReglementaireData): Uin
           `S${sc.code} — ${sc.cible}`,
           euro(sc.coutTotalHT),
           euro(sc.primeCeeEstimee),
-          euro(sc.primeMprEstimee),
           euro(sc.autresAides),
           euro(sc.resteACharge),
           sc.tempsRetourAns != null ? `${fmt(sc.tempsRetourAns, 1)} ans` : "—",
@@ -242,9 +240,8 @@ export function generateAuditReglementairePdf(data: AuditReglementaireData): Uin
         1: { halign: "right" },
         2: { halign: "right" },
         3: { halign: "right" },
-        4: { halign: "right" },
-        5: { halign: "right", fontStyle: "bold" },
-        6: { halign: "right" },
+        4: { halign: "right", fontStyle: "bold" },
+        5: { halign: "right" },
       },
     });
   }
@@ -415,7 +412,6 @@ function drawScenario(
       [["Financement", "Valeur"]],
       [
         ["Prime CEE estimée", euro(sc.primeCeeEstimee)],
-        ["MaPrimeRénov'", euro(sc.primeMprEstimee)],
         ["Autres aides", euro(sc.autresAides)],
         ["Total des aides", euro(sc.aideTotale)],
         ["Reste à charge", euro(sc.resteACharge)],

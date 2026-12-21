@@ -66,7 +66,7 @@ export async function processContactImport(importId: string): Promise<void> {
               raisonSociale: data.raisonSociale ?? null,
               fonction: data.fonction ?? null,
               notes: data.notes ?? null,
-              type: data.raisonSociale ? "PROFESSIONNEL" : "PARTICULIER",
+              type: "PROFESSIONNEL", // B2B : tout contact importé est professionnel par défaut.
             },
           });
           imported++;

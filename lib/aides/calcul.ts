@@ -1,29 +1,19 @@
 /**
- * Calcul des aides financières pour une variante de rénovation.
+ * Calcul des aides financières pour une variante de rénovation (cible B2B).
  *
- * Stratégie : on additionne par geste (MPR + CEE), on plafonne par les règles
- * réglementaires (plafond quantité MPR, plafond global pourcentage TTC),
- * puis on agrège.
+ * Stratégie : économie de TVA réduite, puis CEE par geste, plafond Éco-PTZ
+ * informatif, et agrégation. Aucune aide aux particuliers n'est calculée.
  */
 
-import type {
-  AideLigne,
-  AidesResult,
-  CategorieRessources,
-  FoyerDemandeur,
-  Geste,
-  GesteCode,
-} from "./types";
+import type { AideLigne, AidesResult, Geste, GesteCode } from "./types";
 import {
   ECO_PTZ_BOUQUET_GLOBAL,
   ECO_PTZ_PLAFONDS,
   FORFAITS_CEE,
-  FORFAITS_MPR,
+  GESTES_ECO_PTZ,
   GESTES_TVA_REDUITE,
-  PLAFOND_MPR_PCT_TTC,
   TVA_NORMALE,
   TVA_REDUITE,
-  categorieMaPrimeRenov,
   type ForfaitGeste,
 } from "./baremes";
 
@@ -51,10 +41,9 @@ const LIBELLES_GESTES: Record<GesteCode, string> = {
 function appliquerForfait(
   forfait: ForfaitGeste,
   geste: Geste,
-  categorie: CategorieRessources,
 ): { montant: number; base: string } {
-  const tarifUnit = forfait.parCategorie[categorie];
-  if (tarifUnit === 0) return { montant: 0, base: "Catégorie non éligible" };
+  const tarifUnit = forfait.tarif;
+  if (tarifUnit === 0) return { montant: 0, base: "Geste non éligible" };
 
   const quantiteEligible = forfait.plafondQuantite
     ? Math.min(geste.quantite, forfait.plafondQuantite)
@@ -79,16 +68,9 @@ function appliquerForfait(
 }
 
 /**
- * Calcule l'ensemble des aides applicables à une liste de gestes pour un foyer.
+ * Calcule l'ensemble des aides applicables à une liste de gestes.
  */
-export function calculerAides(
-  gestes: Geste[],
-  foyer?: FoyerDemandeur,
-): AidesResult {
-  // MPR n'est calculé que pour un foyer particulier identifié.
-  const categorie: CategorieRessources | null = foyer
-    ? categorieMaPrimeRenov(foyer.rfr, foyer.nbPersonnes, foyer.zone)
-    : null;
+export function calculerAides(gestes: Geste[]): AidesResult {
   const lignes: AideLigne[] = [];
 
   /* TVA ----------------------------------------------------------------- */
@@ -115,48 +97,11 @@ export function calculerAides(
     });
   }
 
-  /* MaPrimeRénov' par geste — uniquement pour foyer particulier --------- */
-  if (categorie) {
-    let totalMPRBrut = 0;
-    for (const g of gestes) {
-      const forfait = FORFAITS_MPR[g.code];
-      if (!forfait) continue;
-      const { montant, base } = appliquerForfait(forfait, g, categorie);
-      if (montant <= 0) continue;
-      totalMPRBrut += montant;
-      lignes.push({
-        type: "MAPRIMERENOV",
-        geste: g.code,
-        libelle: `MaPrimeRénov' — ${LIBELLES_GESTES[g.code]}`,
-        montant,
-        base,
-      });
-    }
-
-    /* Plafond global MPR : % du coût TTC -------------------------------- */
-    const plafondMPR = coutTravauxTTC * PLAFOND_MPR_PCT_TTC[categorie];
-    if (totalMPRBrut > plafondMPR) {
-      const ecreteur = plafondMPR / totalMPRBrut;
-      for (const l of lignes) {
-        if (l.type === "MAPRIMERENOV") l.montant = Math.round(l.montant * ecreteur);
-      }
-      lignes.push({
-        type: "MAPRIMERENOV",
-        geste: null,
-        libelle: `Écrêtement plafond MPR (${(PLAFOND_MPR_PCT_TTC[categorie] * 100).toFixed(0)}% TTC)`,
-        montant: 0,
-        base: `Plafond appliqué : ${plafondMPR.toFixed(0)} €`,
-      });
-    }
-  }
-
-  /* CEE par geste — barème indépendant du foyer (catégorie ressources
-   * MPR utilisée comme proxy ; en l'absence, on prend ROSE par défaut). */
-  const categorieCEE: CategorieRessources = categorie ?? "ROSE";
+  /* CEE par geste ----------------------------------------------------- */
   for (const g of gestes) {
     const forfait = FORFAITS_CEE[g.code];
     if (!forfait) continue;
-    const { montant, base } = appliquerForfait(forfait, g, categorieCEE);
+    const { montant, base } = appliquerForfait(forfait, g);
     if (montant <= 0) continue;
     lignes.push({
       type: "CEE",
@@ -168,9 +113,7 @@ export function calculerAides(
   }
 
   /* Eco-PTZ — plafond informatif (prêt, pas une aide directe) ----------- */
-  const nbActionsEligibles = gestes.filter(
-    (g) => FORFAITS_MPR[g.code] !== undefined && g.code !== "AUDIT_ENERGETIQUE",
-  ).length;
+  const nbActionsEligibles = gestes.filter((g) => GESTES_ECO_PTZ.has(g.code)).length;
   let ecoPtzMax = 0;
   if (nbActionsEligibles >= 3) ecoPtzMax = ECO_PTZ_PLAFONDS[3];
   else if (nbActionsEligibles >= 2) ecoPtzMax = ECO_PTZ_PLAFONDS[2];
@@ -181,7 +124,6 @@ export function calculerAides(
   const resteACharge = Math.max(0, coutTravauxTTC - totalAides);
 
   return {
-    categorie,
     coutTravauxHT,
     coutTravauxTTC,
     totalAides,

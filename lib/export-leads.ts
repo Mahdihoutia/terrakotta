@@ -18,7 +18,7 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 const TYPE_LABELS: Record<string, string> = {
-  PARTICULIER: "Particulier",
+  PARTICULIER: "Particulier (hérité)",
   PROFESSIONNEL: "Professionnel",
   COLLECTIVITE: "Collectivité",
 };

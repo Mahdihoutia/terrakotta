@@ -11,8 +11,9 @@ interface Props {
   categories: CategorieCible[];
 }
 
+/** Aides B2B. Une valeur d'enum héritée (aide particulier) s'affiche « Autre (hérité) ». */
 const TYPE_LABEL: Record<string, string> = {
-  MAPRIMERENOVATION: "MaPrimeRénov'", CEE: "CEE", ECO_PTZ: "Éco-PTZ",
+  CEE: "CEE", ECO_PTZ: "Éco-PTZ",
   AIDE_LOCALE: "Aide locale", COUP_DE_POUCE: "Coup de pouce", AUTRE: "Autre",
 };
 
@@ -70,7 +71,7 @@ export default async function AidesTab({ period, categories }: Props) {
                 {enAttente.map((a, i) => (
                   <tr key={a.id} className={i % 2 === 0 ? "bg-transparent" : "bg-tk-hover/30"}>
                     <td className="px-4 py-2 font-medium text-tk-text">{a.projetTitre}</td>
-                    <td className="px-4 py-2 text-tk-text-muted">{TYPE_LABEL[a.type] ?? a.type}</td>
+                    <td className="px-4 py-2 text-tk-text-muted">{TYPE_LABEL[a.type] ?? "Autre (hérité)"}</td>
                     <td className="px-4 py-2 text-tk-text-muted">{STATUT_LABEL[a.statut] ?? a.statut}</td>
                     <td className="px-4 py-2 text-right tabular">{a.montant ? formatEuro(a.montant) : "—"}</td>
                     <td className="px-4 py-2 text-right tabular text-tk-text-faint">

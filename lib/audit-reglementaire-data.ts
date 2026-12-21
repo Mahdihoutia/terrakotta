@@ -24,7 +24,7 @@ import {
   type BaselineState,
   type VarianteIndicators,
 } from "./calcul-variante";
-import { calculerAides, type Geste, type FoyerDemandeur } from "./aides";
+import { calculerAides, type Geste } from "./aides";
 
 export type CategorieAudit = "TERTIAIRE" | "RESIDENTIEL_COLLECTIF";
 
@@ -41,7 +41,6 @@ export interface ScenarioAudit {
   economieAnnuelleEuros: number;
   coutTotalHT: number;
   primeCeeEstimee: number;
-  primeMprEstimee: number;
   autresAides: number;
   aideTotale: number;
   resteACharge: number;
@@ -119,12 +118,6 @@ const SCENARIOS_DEFAUT: Array<{
   },
 ];
 
-const FOYER_DEFAUT: FoyerDemandeur = {
-  zone: "AUTRES",
-  nbPersonnes: 4,
-  rfr: 28000,
-};
-
 function pct(a: number, b: number): number {
   if (b === 0) return 0;
   return ((b - a) / b) * 100;
@@ -196,19 +189,14 @@ export async function buildAuditReglementaireData(
       consoBaselineM2: indicateursBaseline.consoFinaleM2,
     });
 
-    const aides = calculerAides(gestesForCalc, FOYER_DEFAUT);
+    const aides = calculerAides(gestesForCalc);
     const coutTotalHT = sc.gestes.reduce((sum, g) => sum + g.coutHT, 0);
     const primeCee = Math.abs(
       aides.lignes
         .filter((l) => /CEE/i.test(l.libelle))
         .reduce((s, l) => s + l.montant, 0),
     );
-    const primeMpr = Math.abs(
-      aides.lignes
-        .filter((l) => /MaPrimeR|MPR/i.test(l.libelle))
-        .reduce((s, l) => s + l.montant, 0),
-    );
-    const autres = Math.abs(aides.totalAides) - primeCee - primeMpr;
+    const autres = Math.abs(aides.totalAides) - primeCee;
     const aideTotale = Math.abs(aides.totalAides);
     const resteACharge = aides.resteACharge;
     const tempsRetour =
@@ -229,7 +217,6 @@ export async function buildAuditReglementaireData(
       economieAnnuelleEuros: Math.round(indicateurs.economieAnnuelle),
       coutTotalHT,
       primeCeeEstimee: primeCee,
-      primeMprEstimee: primeMpr,
       autresAides: autres,
       aideTotale,
       resteACharge,

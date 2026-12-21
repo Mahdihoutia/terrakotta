@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import type { ClientType, LeadStatus, LeadSource } from "@/types";
+import type { SyntheseCompte } from "@/lib/affaires/synthese";
 
 export interface Contact {
   id: string;
@@ -25,9 +26,11 @@ export interface Contact {
   devisCount: number;
   dateCreation: string;
   dateMiseAJour: string;
+  /** Indicateurs de pilotage (dernier échange, prochaine action, CA…). */
+  synthese?: SyntheseCompte;
 }
 
-type ContactCreate = Omit<Contact, "id" | "projetsCount" | "devisCount" | "dateCreation" | "dateMiseAJour">;
+type ContactCreate = Omit<Contact, "id" | "projetsCount" | "devisCount" | "dateCreation" | "dateMiseAJour" | "synthese">;
 
 interface UseContactsReturn {
   contacts: Contact[];

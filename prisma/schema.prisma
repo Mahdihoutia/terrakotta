@@ -159,30 +159,32 @@ model Import {
 // ─── Client ─────────────────────────────────────────────────────
 
 model Client {
-  id            String      @id @default(cuid())
-  type          ClientType  @default(PARTICULIER)
-  nom           String
-  prenom        String?
-  email         String?
-  telephone     String?
-  adresse       String?
-  ville         String?
-  codePostal    String?     @map("code_postal")
-  departement   String?
-  raisonSociale String?     @map("raison_sociale")
-  siret         String?
-  fonction      String?
-  source        LeadSource  @default(SITE_WEB)
-  statut        LeadStatus  @default(NOUVEAU)
-  budgetEstime  Decimal?    @map("budget_estime")
-  notes         String?
-  createdAt     DateTime    @default(now()) @map("created_at")
-  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at")
-  deletedAt     DateTime?   @map("deleted_at")
-  projets       Projet[]
-  devis         Devis[]
-  factures      Facture[]
-  evenements    Evenement[]
+  id             String          @id @default(cuid())
+  type           ClientType      @default(PROFESSIONNEL)
+  nom            String
+  prenom         String?
+  email          String?
+  telephone      String?
+  adresse        String?
+  ville          String?
+  codePostal     String?         @map("code_postal")
+  departement    String?
+  raisonSociale  String?         @map("raison_sociale")
+  siret          String?
+  fonction       String?
+  source         LeadSource      @default(SITE_WEB)
+  statut         LeadStatus      @default(NOUVEAU)
+  budgetEstime   Decimal?        @map("budget_estime")
+  notes          String?
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at")
+  deletedAt      DateTime?       @map("deleted_at")
+  projets        Projet[]
+  devis          Devis[]
+  factures       Facture[]
+  evenements     Evenement[]
+  interlocuteurs Interlocuteur[]
+  activites      Activite[]
 
   @@index([deletedAt])
   @@map("clients")
@@ -225,21 +227,21 @@ model Lead {
 // ─── Projet ─────────────────────────────────────────────────────
 
 model Projet {
-  id              String         @id @default(cuid())
+  id              String              @id @default(cuid())
   titre           String
   description     String?
-  statut          ProjetStatut   @default(EN_ATTENTE)
-  typeClient      ClientType     @map("type_client")
-  /// Catégorie de cible — détermine notamment l'éligibilité MaPrimeRénov' (PARTICULIER uniquement).
-  categorieCible  CategorieCible @default(TERTIAIRE) @map("categorie_cible")
-  typeTravaux     String?        @map("type_travaux")
-  adresseChantier String?        @map("adresse_chantier")
-  budgetPrevu     Decimal?       @map("budget_prevu")
-  budgetDepense   Decimal?       @default(0) @map("budget_depense")
-  dateDebut       DateTime?      @map("date_debut")
-  dateFin         DateTime?      @map("date_fin")
-  clientId        String         @map("client_id")
-  client          Client         @relation(fields: [clientId], references: [id])
+  statut          ProjetStatut        @default(EN_ATTENTE)
+  typeClient      ClientType          @map("type_client")
+  /// Catégorie de cible (B2B). PARTICULIER : valeur héritée, plus proposée à la saisie.
+  categorieCible  CategorieCible      @default(TERTIAIRE) @map("categorie_cible")
+  typeTravaux     String?             @map("type_travaux")
+  adresseChantier String?             @map("adresse_chantier")
+  budgetPrevu     Decimal?            @map("budget_prevu")
+  budgetDepense   Decimal?            @default(0) @map("budget_depense")
+  dateDebut       DateTime?           @map("date_debut")
+  dateFin         DateTime?           @map("date_fin")
+  clientId        String              @map("client_id")
+  client          Client              @relation(fields: [clientId], references: [id])
   jalons          Jalon[]
   devis           Devis[]
   factures        Facture[]
@@ -252,6 +254,17 @@ model Projet {
   consosRelevees  ConsoRelevee[]
   calibrations    Calibration[]
   deetProfil      DeetProfil?
+  intervenants    ProjetIntervenant[]
+  pieces          PieceDossier[]
+  activites       Activite[]
+
+  // Pilotage d'affaire (lot 2)
+  /// Phase métier du dossier (qualification → soldé). Le `statut` garde l'état actif / en pause / annulé.
+  phase       ProjetPhase @default(QUALIFICATION)
+  /// Date d'entrée dans la phase courante — sert aux alertes « bloqué depuis X jours ».
+  phaseDepuis DateTime    @default(now()) @map("phase_depuis")
+  /// Fiche CEE principale du dossier (ex. BAR-TH-179) — pilote la checklist des pièces.
+  ficheCee    String?     @map("fiche_cee")
 
   // Précision thermique (quick wins ingénieur)
   /// Nombre d'occupants — utilisé pour ECS (Nadeq) et apports internes.
@@ -269,13 +282,9 @@ model Projet {
   /// Conso ECS annuelle réelle (kWh EF/an).
   consoFactureECS       Decimal? @map("conso_facture_ecs")
 
-  // Foyer demandeur — détermine la catégorie MaPrimeRénov' (BLEU/JAUNE/VIOLET/ROSE).
-  /// Nombre de personnes du foyer fiscal.
-  nbPersonnesFoyer Int?             @map("nb_personnes_foyer")
-  /// Revenu fiscal de référence du foyer (€/an).
-  rfrFoyer         Decimal?         @map("rfr_foyer")
-  /// Zone géographique pour les plafonds MPR : IDF (Île-de-France) ou AUTRES.
-  zoneRevenuFoyer  ZoneRevenuFoyer? @map("zone_revenu_foyer")
+  // Kilowater est exclusivement B2B : les champs « foyer demandeur » MaPrimeRénov'
+  // (nb_personnes_foyer, rfr_foyer, zone_revenu_foyer) ne sont plus lus ni écrits.
+  // Colonnes conservées en base, à supprimer une fois la version en ligne mise à jour.
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
@@ -358,12 +367,14 @@ model Systeme {
 // ─── Jalon (milestones) ─────────────────────────────────────────
 
 model Jalon {
-  id       String   @id @default(cuid())
-  projetId String   @map("projet_id")
+  id       String       @id @default(cuid())
+  projetId String       @map("projet_id")
   titre    String
   echeance DateTime
-  fait     Boolean  @default(false)
-  projet   Projet   @relation(fields: [projetId], references: [id])
+  fait     Boolean      @default(false)
+  /// Phase à laquelle le jalon se rattache (jalons créés depuis un modèle).
+  phase    ProjetPhase?
+  projet   Projet       @relation(fields: [projetId], references: [id])
 
   @@map("jalons")
 }
@@ -817,6 +828,122 @@ enum LeadSource {
   AUTRE
 }
 
+// ─── Pilotage d'affaires : interlocuteurs, journal, intervenants, pièces ───
+
+model Interlocuteur {
+  id        String     @id @default(cuid())
+  clientId  String     @map("client_id")
+  client    Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  nom       String
+  prenom    String?
+  /// Rôle dans l'organisation : syndic, président du conseil syndical, gestionnaire…
+  role      String?
+  email     String?
+  telephone String?
+  principal Boolean    @default(false)
+  notes     String?
+  activites Activite[]
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+  deletedAt DateTime?  @map("deleted_at")
+
+  @@index([clientId])
+  @@index([deletedAt])
+  @@map("interlocuteurs")
+}
+
+model Activite {
+  id              String         @id @default(cuid())
+  type            ActiviteType   @default(NOTE)
+  contenu         String
+  date            DateTime       @default(now())
+  clientId        String?        @map("client_id")
+  client          Client?        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  projetId        String?        @map("projet_id")
+  projet          Projet?        @relation(fields: [projetId], references: [id], onDelete: Cascade)
+  interlocuteurId String?        @map("interlocuteur_id")
+  interlocuteur   Interlocuteur? @relation(fields: [interlocuteurId], references: [id], onDelete: SetNull)
+  createdAt       DateTime       @default(now()) @map("created_at")
+  deletedAt       DateTime?      @map("deleted_at")
+
+  @@index([clientId, date])
+  @@index([projetId, date])
+  @@map("activites")
+}
+
+model ProjetIntervenant {
+  id        String          @id @default(cuid())
+  projetId  String          @map("projet_id")
+  projet    Projet          @relation(fields: [projetId], references: [id], onDelete: Cascade)
+  role      IntervenantRole
+  societe   String?
+  nom       String?
+  email     String?
+  telephone String?
+  /// N° de qualification RGE (installateur) ou référence de contrat (obligé).
+  reference String?
+  notes     String?
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+
+  @@index([projetId])
+  @@map("projet_intervenants")
+}
+
+model PieceDossier {
+  id           String      @id @default(cuid())
+  projetId     String      @map("projet_id")
+  projet       Projet      @relation(fields: [projetId], references: [id], onDelete: Cascade)
+  /// Code stable de la pièce dans le modèle (lib/affaires/pieces.ts).
+  code         String
+  statut       PieceStatut @default(A_FOURNIR)
+  /// Date portée par le document (signature, émission) — sert aux contrôles d'ordre des dates.
+  dateDocument DateTime?   @map("date_document")
+  commentaire  String?
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  @@unique([projetId, code])
+  @@map("pieces_dossier")
+}
+
+enum ProjetPhase {
+  QUALIFICATION
+  VISITE
+  ETUDE
+  OFFRE_SIGNEE
+  TRAVAUX
+  RECEPTION
+  DOSSIER_CEE
+  SOLDE
+}
+
+enum ActiviteType {
+  NOTE
+  APPEL
+  EMAIL
+  VISITE
+  REUNION
+  PHASE
+}
+
+enum IntervenantRole {
+  INSTALLATEUR
+  BUREAU_ETUDE
+  OBLIGE
+  MAITRE_OEUVRE
+  SYNDIC
+  GESTIONNAIRE
+  AUTRE
+}
+
+enum PieceStatut {
+  A_FOURNIR
+  RECUE
+  VALIDEE
+  NON_APPLICABLE
+}
+
 enum ProjetStatut {
   EN_ATTENTE
   EN_COURS
@@ -952,6 +1079,7 @@ enum TypeIsolation {
   Aucune
 }
 
+/// Plus utilisé (ex-MaPrimeRénov' particuliers) : à retirer avec 2026_12_18_drop_foyer_demandeur.sql.
 enum ZoneRevenuFoyer {
   IDF
   AUTRES

@@ -19,9 +19,11 @@ function serializeProjet(p: {
   dateFin: Date | null;
   clientId: string;
   client: { id: string; nom: string; prenom: string | null; type: string };
-  jalons: { id: string }[];
-  devis: { id: string }[];
-  aides: { id: string }[];
+  phase: string;
+  phaseDepuis: Date;
+  ficheCee: string | null;
+  _count: { jalons: number; devis: number; aides: number };
+  documents?: { id: string; titre: string; reference: string; type: string; statut: string; updatedAt: Date }[];
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -40,19 +42,47 @@ function serializeProjet(p: {
     dateFin: p.dateFin ? p.dateFin.toISOString() : null,
     clientId: p.clientId,
     client: p.client,
-    jalonsCount: p.jalons.length,
-    devisCount: p.devis.length,
-    aidesCount: p.aides.length,
+    phase: p.phase,
+    phaseDepuis: p.phaseDepuis.toISOString(),
+    ficheCee: p.ficheCee,
+    jalonsCount: p._count.jalons,
+    devisCount: p._count.devis,
+    aidesCount: p._count.aides,
+    ...(p.documents
+      ? {
+          documents: p.documents.map((d) => ({
+            id: d.id,
+            titre: d.titre,
+            reference: d.reference,
+            type: d.type,
+            statut: d.statut,
+            updatedAt: d.updatedAt.toISOString(),
+          })),
+        }
+      : {}),
     createdAt: p.createdAt.toISOString(),
     updatedAt: p.updatedAt.toISOString(),
   };
 }
 
+// Les compteurs sont calculés en base (_count) au lieu de rapatrier les lignes.
 const includeRelations = {
   client: { select: { id: true, nom: true, prenom: true, type: true } },
-  jalons: { select: { id: true } },
-  devis: { where: { deletedAt: null }, select: { id: true } },
-  aides: { select: { id: true } },
+  _count: {
+    select: {
+      jalons: true,
+      devis: { where: { deletedAt: null } },
+      aides: true,
+    },
+  },
+};
+
+const includeDocuments = {
+  documents: {
+    where: { deletedAt: null },
+    select: { id: true, titre: true, reference: true, type: true, statut: true, updatedAt: true },
+    orderBy: { updatedAt: "desc" as const },
+  },
 };
 
 const STATUTS_VALIDES = ["EN_ATTENTE", "EN_COURS", "EN_PAUSE", "TERMINE", "ANNULE"] as const;
@@ -128,9 +158,14 @@ export async function GET(request: Request) {
     where.dateDebut = range;
   }
 
+  // ?withDocuments=1 : documents joints inclus (évite un appel par projet côté fiche contact)
+  const withDocuments = searchParams.get("withDocuments") === "1";
+  const phase = searchParams.get("phase");
+  if (phase) where.phase = phase;
+
   const projets = await prisma.projet.findMany({
     where: where as never,
-    include: includeRelations,
+    include: withDocuments ? { ...includeRelations, ...includeDocuments } : includeRelations,
     orderBy: { updatedAt: "desc" },
   });
 

@@ -123,7 +123,6 @@ export async function POST(req: Request, ctx: RouteContext) {
         intermittenceChauffage: source.intermittenceChauffage,
         permeabiliteAir: source.permeabiliteAir,
         // Calibration facture — NON copiée (spécifique au dossier réel).
-        // Foyer demandeur — NON copié (spécifique au demandeur réel).
         batiments: {
           create: source.batiments.map((b) => ({
             nom: b.nom,

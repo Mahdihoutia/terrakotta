@@ -12,8 +12,8 @@ export interface PeriodRange {
 
 const ALL_PERIODS: PeriodKey[] = ["YTD", "12M", "N-1", "T1", "T2", "T3", "T4"];
 const ALL_TABS: TabKey[] = ["projets", "leads", "revenus", "aides"];
+/** Catégories filtrables : B2B uniquement (PARTICULIER = valeur d'enum héritée). */
 const ALL_CATEGORIES: CategorieCible[] = [
-  "PARTICULIER",
   "RESIDENTIEL_COLLECTIF",
   "TERTIAIRE",
   "INDUSTRIE",
@@ -31,7 +31,7 @@ export const PERIOD_LABELS: Record<PeriodKey, string> = {
 };
 
 export const CATEGORIE_LABELS: Record<CategorieCible, string> = {
-  PARTICULIER: "Particulier",
+  PARTICULIER: "Particulier (hérité)",
   RESIDENTIEL_COLLECTIF: "Résidentiel collectif",
   TERTIAIRE: "Tertiaire",
   INDUSTRIE: "Industrie",

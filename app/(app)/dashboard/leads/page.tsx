@@ -68,7 +68,7 @@ const EMPTY_FORM = {
   raisonSociale: "",
   siret: "",
   fonction: "",
-  type: "PARTICULIER" as ClientType,
+  type: "PROFESSIONNEL" as ClientType,
   source: "SITE_WEB" as LeadSource,
   statut: "NOUVEAU" as LeadStatus,
   budgetEstime: "",
@@ -309,7 +309,6 @@ export default function LeadsPage() {
                     onChange={(e) => setForm({ ...form, type: e.target.value as ClientType })}
                     className="w-full rounded-lg border border-tk-border bg-tk-surface px-3 py-2 text-sm text-tk-text"
                   >
-                    <option value="PARTICULIER">Particulier</option>
                     <option value="PROFESSIONNEL">Professionnel</option>
                     <option value="COLLECTIVITE">Collectivité</option>
                   </select>

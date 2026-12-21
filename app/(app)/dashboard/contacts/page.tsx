@@ -19,13 +19,9 @@ import {
   Filter,
   Mail,
   Phone,
-  Building2,
-  UserCircle,
-  ArrowRight,
   X,
   Loader2,
   Trash2,
-  MapPin,
   Download,
   FileSpreadsheet,
   FileText,
@@ -38,6 +34,56 @@ import { useLocalStorage } from "@/lib/hooks/useLocalStorage";
 import { exportToExcel, exportToPdf } from "@/lib/export-leads";
 import type { ClientType, LeadStatus, LeadSource, Lead } from "@/types";
 import { motion, AnimatePresence } from "framer-motion";
+import { aRelancer, JOURS_RELANCE } from "@/lib/affaires/synthese";
+import type { Contact } from "@/lib/hooks/use-contacts";
+
+type VueId = "TOUS" | "A_RELANCER" | "AFFAIRE_EN_COURS" | "SANS_ACTION";
+
+interface VueEnregistree {
+  id: string;
+  nom: string;
+  vue: VueId;
+  type: string;
+  statut: string;
+  search: string;
+}
+
+const VUES: { id: VueId; label: string; aide: string }[] = [
+  { id: "TOUS", label: "Tous les comptes", aide: "" },
+  { id: "A_RELANCER", label: "À relancer", aide: `Aucun échange depuis ${JOURS_RELANCE} jours` },
+  { id: "AFFAIRE_EN_COURS", label: "Affaire en cours", aide: "Au moins une affaire active" },
+  { id: "SANS_ACTION", label: "Sans prochaine action", aide: "Affaire active sans jalon planifié" },
+];
+
+function dansVue(c: Contact, vue: VueId): boolean {
+  const s = c.synthese;
+  if (vue === "TOUS" || !s) return vue === "TOUS";
+  if (vue === "A_RELANCER") return aRelancer(s, c.statut);
+  if (vue === "AFFAIRE_EN_COURS") return s.affairesActives > 0;
+  return s.affairesActives > 0 && !s.prochaineAction;
+}
+
+const JOUR = 86_400_000;
+function ilYa(iso: string | null): { texte: string; ancien: boolean } {
+  if (!iso) return { texte: "Jamais", ancien: true };
+  const j = Math.floor((Date.now() - new Date(iso).getTime()) / JOUR);
+  return {
+    texte: j <= 0 ? "Aujourd'hui" : j === 1 ? "Hier" : `Il y a ${j} j`,
+    ancien: j > JOURS_RELANCE,
+  };
+}
+
+function echeanceTexte(iso: string): { texte: string; retard: boolean } {
+  const jour = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const ecart = Math.round((jour(new Date(iso)) - jour(new Date())) / JOUR);
+  if (ecart < 0) return { texte: `En retard de ${-ecart} j`, retard: true };
+  if (ecart === 0) return { texte: "Aujourd'hui", retard: false };
+  if (ecart === 1) return { texte: "Demain", retard: false };
+  return {
+    texte: new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short" }).format(new Date(iso)),
+    retard: false,
+  };
+}
 
 const TYPE_STYLES: Record<string, string> = {
   PARTICULIER: "bg-blue-400/10 text-blue-400",
@@ -46,17 +92,9 @@ const TYPE_STYLES: Record<string, string> = {
 };
 
 const TYPE_LABELS: Record<string, string> = {
-  PARTICULIER: "Particulier",
+  PARTICULIER: "Particulier (hérité)",
   PROFESSIONNEL: "Professionnel",
   COLLECTIVITE: "Collectivité",
-};
-
-const SOURCE_LABELS: Record<string, string> = {
-  SITE_WEB: "Site web",
-  RECOMMANDATION: "Recommandation",
-  RESEAU: "Réseau",
-  DEMARCHAGE: "Démarchage",
-  AUTRE: "Autre",
 };
 
 function formatCurrency(amount?: number | null): string {
@@ -80,7 +118,7 @@ const EMPTY_FORM = {
   raisonSociale: "",
   siret: "",
   fonction: "",
-  type: "PARTICULIER" as ClientType,
+  type: "PROFESSIONNEL" as ClientType,
   source: "SITE_WEB" as LeadSource,
   statut: "NOUVEAU" as LeadStatus,
   budgetEstime: "",
@@ -109,7 +147,33 @@ export default function ContactsPage() {
     "TOUS"
   );
 
+  const [vue, setVue] = useLocalStorage<VueId>("kilowater:contacts:vue", "TOUS");
+  const [vuesEnregistrees, setVuesEnregistrees] = useLocalStorage<VueEnregistree[]>(
+    "kilowater:contacts:vues",
+    [],
+  );
+  const [nomVue, setNomVue] = useState<string | null>(null);
+
+  function appliquerVue(v: VueEnregistree) {
+    setVue(v.vue);
+    setFilterType(v.type);
+    setFilterStatut(v.statut);
+    setSearch(v.search);
+  }
+
+  function enregistrerVue(e: React.FormEvent) {
+    e.preventDefault();
+    const nom = nomVue?.trim();
+    if (!nom) return;
+    setVuesEnregistrees([
+      ...vuesEnregistrees.filter((v) => v.nom !== nom),
+      { id: `${Date.now()}`, nom, vue, type: filterType, statut: filterStatut, search },
+    ]);
+    setNomVue(null);
+  }
+
   const filtered = contacts.filter((c) => {
+    if (!dansVue(c, vue)) return false;
     const matchType = filterType === "TOUS" || c.type === filterType;
     const matchStatut = filterStatut === "TOUS" || c.statut === filterStatut;
     const q = search.toLowerCase();
@@ -122,7 +186,8 @@ export default function ContactsPage() {
       c.raisonSociale?.toLowerCase().includes(q) ||
       c.adresse?.toLowerCase().includes(q) ||
       c.ville?.toLowerCase().includes(q) ||
-      c.fonction?.toLowerCase().includes(q);
+      c.fonction?.toLowerCase().includes(q) ||
+      c.synthese?.interlocuteurPrincipal?.toLowerCase().includes(q);
     return matchType && matchStatut && matchSearch;
   });
 
@@ -188,8 +253,6 @@ export default function ContactsPage() {
       </div>
     );
   }
-
-  const countByType = (type: string) => contacts.filter((c) => c.type === type).length;
 
   return (
     <div className="space-y-6">
@@ -316,7 +379,6 @@ export default function ContactsPage() {
                   <label className="text-xs font-medium text-tk-text-muted">Type</label>
                   <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as ClientType })}
                     className="w-full rounded-lg border border-tk-border bg-tk-surface px-3 py-2 text-sm text-tk-text">
-                    <option value="PARTICULIER">Particulier</option>
                     <option value="PROFESSIONNEL">Professionnel</option>
                     <option value="COLLECTIVITE">Collectivité</option>
                   </select>
@@ -399,64 +461,155 @@ export default function ContactsPage() {
         )}
       </AnimatePresence>
 
+      {/* Indicateurs */}
+      <div className="grid gap-3 sm:grid-cols-4">
+        {[
+          { label: "Comptes", valeur: String(contacts.length), vueCible: "TOUS" as VueId },
+          {
+            label: "À relancer",
+            valeur: String(contacts.filter((c) => dansVue(c, "A_RELANCER")).length),
+            vueCible: "A_RELANCER" as VueId,
+          },
+          {
+            label: "Avec affaire en cours",
+            valeur: String(contacts.filter((c) => dansVue(c, "AFFAIRE_EN_COURS")).length),
+            vueCible: "AFFAIRE_EN_COURS" as VueId,
+          },
+          {
+            label: "CA signé cumulé (HT)",
+            valeur: formatCurrency(contacts.reduce((t, c) => t + (c.synthese?.caSigneHT ?? 0), 0)),
+            vueCible: null,
+          },
+        ].map((k) => {
+          const contenu = (
+            <>
+              <p className="text-xs text-tk-text-faint">{k.label}</p>
+              <p className="mt-0.5 text-xl font-semibold tabular-nums text-tk-text">{k.valeur}</p>
+            </>
+          );
+          return k.vueCible ? (
+            <button
+              key={k.label}
+              type="button"
+              onClick={() => setVue(k.vueCible)}
+              aria-pressed={vue === k.vueCible}
+              className={cn(
+                "focus-ring glass rounded-2xl px-4 py-3 text-left transition-colors hover:bg-tk-hover",
+                vue === k.vueCible && "ring-1 ring-tk-primary/40",
+              )}
+            >
+              {contenu}
+            </button>
+          ) : (
+            <div key={k.label} className="glass rounded-2xl px-4 py-3">
+              {contenu}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Vues */}
+      <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Vues des comptes">
+        {VUES.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            role="tab"
+            aria-selected={vue === v.id}
+            title={v.aide || undefined}
+            onClick={() => setVue(v.id)}
+            className={cn(
+              "focus-ring h-8 rounded-lg px-3 text-[13px] transition-colors",
+              vue === v.id ? "bg-tk-text text-tk-bg font-medium" : "text-tk-text-muted hover:bg-tk-hover",
+            )}
+          >
+            {v.label}
+          </button>
+        ))}
+        {vuesEnregistrees.length > 0 && <span className="mx-1 h-5 w-px bg-tk-border" aria-hidden="true" />}
+        {vuesEnregistrees.map((v) => (
+          <span key={v.id} className="group inline-flex items-center rounded-lg border border-tk-border">
+            <button
+              type="button"
+              onClick={() => appliquerVue(v)}
+              className="focus-ring h-7 rounded-l-lg pl-2.5 pr-1.5 text-[12.5px] text-tk-text-secondary hover:bg-tk-hover"
+            >
+              {v.nom}
+            </button>
+            <button
+              type="button"
+              aria-label={`Supprimer la vue ${v.nom}`}
+              onClick={() => setVuesEnregistrees(vuesEnregistrees.filter((x) => x.id !== v.id))}
+              className="focus-ring h-7 rounded-r-lg px-1.5 text-tk-text-faint hover:bg-tk-hover hover:text-red-500"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        ))}
+        {nomVue === null ? (
+          <button
+            type="button"
+            onClick={() => setNomVue("")}
+            className="focus-ring ml-auto inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[12.5px] text-tk-primary hover:bg-tk-primary/10"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Enregistrer la vue
+          </button>
+        ) : (
+          <form onSubmit={enregistrerVue} className="ml-auto flex items-center gap-1.5">
+            <label htmlFor="nom-vue" className="sr-only">Nom de la vue</label>
+            <input
+              id="nom-vue"
+              autoFocus
+              value={nomVue}
+              onChange={(e) => setNomVue(e.target.value)}
+              placeholder="Copros Lyon à relancer"
+              className="h-8 w-48 rounded-lg border border-tk-border bg-tk-surface px-2.5 text-[12.5px] text-tk-text outline-none focus-visible:ring-2 focus-visible:ring-tk-primary/40"
+            />
+            <Button type="submit" size="sm">Enregistrer</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setNomVue(null)}>Annuler</Button>
+          </form>
+        )}
+      </div>
+
       {/* Filtres */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex h-9 flex-1 items-center gap-2 rounded-lg border border-tk-border bg-tk-surface px-3 sm:max-w-sm">
           <Search className="h-4 w-4 text-tk-text-faint" />
-          <input type="text" placeholder="Nom, adresse, téléphone, fonction..." value={search}
+          <input type="text" aria-label="Rechercher un compte" placeholder="Compte, interlocuteur, ville, téléphone…" value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="h-full w-full bg-transparent text-sm text-tk-text outline-none placeholder:text-tk-text-faint" />
           {search && (
-            <button onClick={() => setSearch("")} className="text-tk-text-faint hover:text-tk-text-secondary">
+            <button aria-label="Effacer la recherche" onClick={() => setSearch("")} className="text-tk-text-faint hover:text-tk-text-secondary">
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
         <div className="flex items-center gap-1">
           <Filter className="mr-1 h-4 w-4 text-tk-text-faint" />
-          {["TOUS", "PARTICULIER", "PROFESSIONNEL", "COLLECTIVITE"].map((t) => (
+          {["TOUS", "PROFESSIONNEL", "COLLECTIVITE"].map((t) => (
             <Button key={t} variant={filterType === t ? "default" : "outline"} size="sm"
               onClick={() => setFilterType(t)}
               className={cn("text-xs", filterType !== t && "border-tk-border bg-tk-surface text-tk-text-muted hover:bg-tk-hover hover:text-tk-text-secondary")}>
-              {t === "TOUS" ? "Tous" : TYPE_LABELS[t]}
+              {t === "TOUS" ? "Tous types" : TYPE_LABELS[t]}
             </Button>
           ))}
         </div>
-        <div className="flex items-center gap-1">
-          <select
-            value={filterStatut}
-            onChange={(e) => setFilterStatut(e.target.value)}
-            className="rounded-lg border border-tk-border bg-tk-surface px-2 py-1.5 text-xs text-tk-text-muted focus:outline-none"
-          >
-            <option value="TOUS">Tous les statuts</option>
-            <option value="NOUVEAU">Nouveau</option>
-            <option value="CONTACTE">Contacté</option>
-            <option value="QUALIFIE">Qualifié</option>
-            <option value="PROPOSITION">Proposition</option>
-            <option value="GAGNE">Gagné</option>
-            <option value="PERDU">Perdu</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Stats */}
-      <div className="grid gap-4 sm:grid-cols-4">
-        <div className="glass rounded-2xl p-4 flex items-center gap-3">
-          <div className="rounded-lg bg-orange-500/10 p-2"><UserCircle className="h-5 w-5 text-orange-400" /></div>
-          <div><p className="text-2xl font-bold text-tk-text">{contacts.length}</p><p className="text-xs text-tk-text-faint">Contacts totaux</p></div>
-        </div>
-        <div className="glass rounded-2xl p-4 flex items-center gap-3">
-          <div className="rounded-lg bg-blue-500/10 p-2"><UserCircle className="h-5 w-5 text-blue-400" /></div>
-          <div><p className="text-2xl font-bold text-tk-text">{countByType("PARTICULIER")}</p><p className="text-xs text-tk-text-faint">Particuliers</p></div>
-        </div>
-        <div className="glass rounded-2xl p-4 flex items-center gap-3">
-          <div className="rounded-lg bg-emerald-500/10 p-2"><Building2 className="h-5 w-5 text-emerald-400" /></div>
-          <div><p className="text-2xl font-bold text-tk-text">{countByType("PROFESSIONNEL")}</p><p className="text-xs text-tk-text-faint">Professionnels</p></div>
-        </div>
-        <div className="glass rounded-2xl p-4 flex items-center gap-3">
-          <div className="rounded-lg bg-violet-500/10 p-2"><Building2 className="h-5 w-5 text-violet-400" /></div>
-          <div><p className="text-2xl font-bold text-tk-text">{countByType("COLLECTIVITE")}</p><p className="text-xs text-tk-text-faint">Collectivités</p></div>
-        </div>
+        <select
+          value={filterStatut}
+          aria-label="Statut commercial"
+          onChange={(e) => setFilterStatut(e.target.value)}
+          className="rounded-lg border border-tk-border bg-tk-surface px-2 py-1.5 text-xs text-tk-text-muted focus:outline-none"
+        >
+          <option value="TOUS">Tous les statuts</option>
+          <option value="NOUVEAU">Nouveau</option>
+          <option value="CONTACTE">Contacté</option>
+          <option value="QUALIFIE">Qualifié</option>
+          <option value="PROPOSITION">Proposition</option>
+          <option value="GAGNE">Gagné</option>
+          <option value="PERDU">Perdu</option>
+        </select>
+        <p className="text-xs text-tk-text-faint sm:ml-auto">{filtered.length} compte{filtered.length > 1 ? "s" : ""}</p>
       </div>
 
       {/* Tableau */}
@@ -464,89 +617,102 @@ export default function ContactsPage() {
         <Table>
           <TableHeader>
             <TableRow className="border-white/[0.06] hover:bg-transparent">
-              <TableHead>Contact</TableHead>
-              <TableHead>Coordonnées</TableHead>
+              <TableHead>Compte</TableHead>
               <TableHead>Type</TableHead>
-              <TableHead>Adresse</TableHead>
-              <TableHead>Source</TableHead>
-              <TableHead>Budget</TableHead>
+              <TableHead className="text-right">Affaires</TableHead>
+              <TableHead className="text-right">CA signé HT</TableHead>
+              <TableHead>Dernier échange</TableHead>
+              <TableHead>Prochaine action</TableHead>
               <TableHead>Statut</TableHead>
-              <TableHead>Date</TableHead>
-              <TableHead className="w-[80px]"></TableHead>
+              <TableHead className="w-[112px]"><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((contact) => (
-              <TableRow key={contact.id} className="group border-white/[0.04] hover:bg-tk-surface">
-                <TableCell>
-                  <Link href={`/dashboard/contacts/${contact.id}`} className="block">
-                    <p className="font-medium text-tk-text">
-                      {contact.prenom ? `${contact.prenom} ${contact.nom}` : contact.nom}
-                    </p>
-                    {contact.raisonSociale && <p className="text-[10px] text-tk-text-faint">{contact.raisonSociale}</p>}
-                  </Link>
-                </TableCell>
-                <TableCell>
-                  <div className="space-y-0.5">
-                    {contact.email && (
-                      <span className="flex items-center gap-1 text-xs text-tk-text-secondary">
-                        <Mail className="h-3 w-3 text-tk-text-faint" /> {contact.email}
-                      </span>
-                    )}
-                    {contact.telephone && (
-                      <span className="flex items-center gap-1 text-xs text-tk-text-muted">
-                        <Phone className="h-3 w-3" /> {contact.telephone}
-                      </span>
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <Badge className={cn("text-xs", TYPE_STYLES[contact.type])}>
-                    {TYPE_LABELS[contact.type]}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-1 text-xs text-tk-text-muted">
-                    <MapPin className="h-3 w-3 shrink-0" />
-                    <span className="truncate max-w-[180px]">
-                      {contact.adresse
-                        ? `${contact.adresse}${contact.ville ? `, ${contact.ville}` : ""}${contact.codePostal ? ` ${contact.codePostal}` : ""}`
-                        : contact.ville
-                          ? `${contact.ville}${contact.departement ? ` (${contact.departement})` : ""}`
-                          : "—"}
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell className="text-sm text-tk-text-muted">
-                  {SOURCE_LABELS[contact.source]}
-                </TableCell>
-                <TableCell className="text-sm font-medium text-tk-text-secondary">
-                  {formatCurrency(contact.budgetEstime)}
-                </TableCell>
-                <TableCell>
-                  <StatusBadge statut={contact.statut} />
-                </TableCell>
-                <TableCell className="text-xs text-tk-text-faint">
-                  {contact.dateCreation}
-                </TableCell>
-                <TableCell>
-                  <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Link href={`/dashboard/contacts/${contact.id}`}>
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-tk-text-muted hover:text-tk-text">
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Button>
+            {filtered.map((contact) => {
+              const s = contact.synthese;
+              const personne = contact.prenom ? `${contact.prenom} ${contact.nom}` : contact.nom;
+              const titre = contact.raisonSociale ?? personne;
+              const sousTitre = [
+                contact.raisonSociale ? (s?.interlocuteurPrincipal ?? personne) : null,
+                contact.ville,
+              ].filter(Boolean).join(" · ");
+              const echange = ilYa(s?.dernierEchange ?? null);
+              const action = s?.prochaineAction ? echeanceTexte(s.prochaineAction.echeance) : null;
+              return (
+                <TableRow key={contact.id} className="group border-white/[0.04] hover:bg-tk-surface">
+                  <TableCell className="max-w-[260px]">
+                    <Link href={`/dashboard/contacts/${contact.id}`} className="block focus-ring rounded">
+                      <p className="truncate font-medium text-tk-text">{titre}</p>
+                      {sousTitre && <p className="truncate text-[11.5px] text-tk-text-faint">{sousTitre}</p>}
                     </Link>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-tk-text-muted hover:text-red-400"
-                      onClick={(e) => handleDelete(contact.id, e)}>
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
+                  </TableCell>
+                  <TableCell>
+                    <Badge className={cn("text-xs", TYPE_STYLES[contact.type])}>
+                      {TYPE_LABELS[contact.type]}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right text-sm tabular-nums text-tk-text-secondary">
+                    {s && s.affairesTotal > 0 ? (
+                      <><span className="font-medium text-tk-text">{s.affairesActives}</span><span className="text-tk-text-faint"> / {s.affairesTotal}</span></>
+                    ) : (
+                      <span className="text-tk-text-faint">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right text-sm tabular-nums font-medium text-tk-text-secondary">
+                    {s && s.caSigneHT > 0 ? formatCurrency(s.caSigneHT) : <span className="font-normal text-tk-text-faint">—</span>}
+                  </TableCell>
+                  <TableCell>
+                    <span className={cn("text-[12.5px]", echange.ancien && contact.statut !== "PERDU" ? "font-medium text-amber-600 dark:text-amber-400" : "text-tk-text-muted")}>
+                      {echange.texte}
+                    </span>
+                  </TableCell>
+                  <TableCell className="max-w-[240px]">
+                    {s?.prochaineAction && action ? (
+                      <Link href={`/dashboard/projets/${s.prochaineAction.projetId}`} className="block focus-ring rounded">
+                        <p className="truncate text-[12.5px] text-tk-text-secondary">{s.prochaineAction.titre}</p>
+                        <p className={cn("text-[11.5px]", action.retard ? "font-medium text-red-600 dark:text-red-400" : "text-tk-text-faint")}>{action.texte}</p>
+                      </Link>
+                    ) : s && s.affairesActives > 0 ? (
+                      <span className="text-[12.5px] text-amber-600 dark:text-amber-400">À planifier</span>
+                    ) : (
+                      <span className="text-[12.5px] text-tk-text-faint">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge statut={contact.statut} />
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                      {contact.telephone && (
+                        <a href={`tel:${contact.telephone}`} aria-label={`Appeler ${titre}`} title={contact.telephone}
+                          className="focus-ring inline-flex h-7 w-7 items-center justify-center rounded-md text-tk-text-muted hover:bg-tk-hover hover:text-tk-text">
+                          <Phone className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                      {contact.email && (
+                        <a href={`mailto:${contact.email}`} aria-label={`Écrire à ${titre}`} title={contact.email}
+                          className="focus-ring inline-flex h-7 w-7 items-center justify-center rounded-md text-tk-text-muted hover:bg-tk-hover hover:text-tk-text">
+                          <Mail className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                      <Button variant="ghost" size="icon" aria-label={`Supprimer ${titre}`} className="h-7 w-7 text-tk-text-muted hover:text-red-400"
+                        onClick={(e) => handleDelete(contact.id, e)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="py-12 text-center text-tk-text-faint">Aucun contact trouvé</TableCell>
+                <TableCell colSpan={8} className="py-12 text-center text-sm text-tk-text-faint">
+                  {vue === "A_RELANCER"
+                    ? "Aucun compte à relancer : tous ont eu un échange récent."
+                    : vue === "SANS_ACTION"
+                      ? "Toutes les affaires actives ont une prochaine action planifiée."
+                      : "Aucun compte ne correspond à ces filtres."}
+                </TableCell>
               </TableRow>
             )}
           </TableBody>

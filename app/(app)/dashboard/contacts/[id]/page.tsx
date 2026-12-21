@@ -32,6 +32,9 @@ import { showApiError, showNetworkError } from "@/lib/api-errors";
 import { toast } from "sonner";
 import type { ClientType, LeadStatus, LeadSource } from "@/types";
 import { motion, AnimatePresence } from "framer-motion";
+import ContactPilotage from "@/components/dashboard/affaire/ContactPilotage";
+import CompteSynthese from "@/components/dashboard/affaire/CompteSynthese";
+import { PHASES } from "@/lib/affaires/phases";
 
 interface ContactDetail {
   id: string;
@@ -64,7 +67,7 @@ const TYPE_STYLES: Record<string, string> = {
 };
 
 const TYPE_LABELS: Record<string, string> = {
-  PARTICULIER: "Particulier",
+  PARTICULIER: "Particulier (hérité)",
   PROFESSIONNEL: "Professionnel",
   COLLECTIVITE: "Collectivité",
 };
@@ -104,7 +107,7 @@ export default function ContactDetailPage({ params }: Props) {
 
   // Activités liées : projets, devis, documents
   type RelatedDoc = { id: string; titre: string; type: string; reference: string };
-  type RelatedProjet = { id: string; titre: string; statut: string; updatedAt: string; documents?: RelatedDoc[] };
+  type RelatedProjet = { id: string; titre: string; statut: string; phase?: string; updatedAt: string; documents?: RelatedDoc[] };
   type RelatedDevis = { id: string; numero: string; objet: string | null; statut: string; montantTTC: number; dateEmis: string };
   const [relatedProjets, setRelatedProjets] = useState<RelatedProjet[]>([]);
   const [relatedDevis, setRelatedDevis] = useState<RelatedDevis[]>([]);
@@ -121,7 +124,7 @@ export default function ContactDetailPage({ params }: Props) {
     raisonSociale: "",
     siret: "",
     fonction: "",
-    type: "PARTICULIER" as ClientType,
+    type: "PROFESSIONNEL" as ClientType,
     source: "SITE_WEB" as LeadSource,
     statut: "NOUVEAU" as LeadStatus,
     budgetEstime: "",
@@ -133,26 +136,13 @@ export default function ContactDetailPage({ params }: Props) {
     let cancelled = false;
     setActivitiesLoading(true);
     Promise.all([
-      fetch(`/api/projets?clientId=${id}`).then((r) => (r.ok ? r.json() : [])),
+      fetch(`/api/projets?clientId=${id}&withDocuments=1`).then((r) => (r.ok ? r.json() : [])),
       fetch(`/api/devis?clientId=${id}`).then((r) => (r.ok ? r.json() : [])),
     ])
       .then(async ([projets, devis]) => {
         if (cancelled) return;
-        // Pour chaque projet : récupère les documents joints (n+1 mais OK pour n petit)
-        const projetsAvecDocs = await Promise.all(
-          (projets as Array<{ id: string; titre: string; statut: string; updatedAt: string }>).map(async (p) => {
-            try {
-              const res = await fetch(`/api/projets/${p.id}`);
-              if (!res.ok) return p;
-              const detail = await res.json();
-              return { ...p, documents: detail.documents ?? [] };
-            } catch {
-              return p;
-            }
-          }),
-        );
         if (cancelled) return;
-        setRelatedProjets(projetsAvecDocs);
+        setRelatedProjets(projets);
         setRelatedDevis(devis);
       })
       .catch(() => {})
@@ -407,7 +397,11 @@ export default function ContactDetailPage({ params }: Props) {
             <div>
               <label className={labelClass}>Type</label>
               <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as ClientType })} className={inputClass}>
-                <option value="PARTICULIER">Particulier</option>
+                {form.type === "PARTICULIER" && (
+                  <option value="PARTICULIER" disabled>
+                    Particulier (hérité)
+                  </option>
+                )}
                 <option value="PROFESSIONNEL">Professionnel</option>
                 <option value="COLLECTIVITE">Collectivité</option>
               </select>
@@ -467,6 +461,8 @@ export default function ContactDetailPage({ params }: Props) {
           </div>
         </motion.div>
       ) : (
+        <div className="space-y-6">
+        <CompteSynthese clientId={contact.id} />
         <div className="grid gap-6 lg:grid-cols-3">
           {/* Colonne principale */}
           <div className="lg:col-span-2 space-y-6">
@@ -479,6 +475,8 @@ export default function ContactDetailPage({ params }: Props) {
                 <InfoRow icon={<Phone className="h-4 w-4" />} label="Téléphone" value={contact.telephone ?? "\u2014"} />
               </div>
             </div>
+
+            <ContactPilotage clientId={contact.id} />
 
             {/* Adresse */}
             <div className="rounded-2xl border bg-card p-6">
@@ -558,8 +556,10 @@ export default function ContactDetailPage({ params }: Props) {
                           <FolderKanban className="h-3.5 w-3.5 mt-0.5 text-muted-foreground shrink-0 group-hover:text-blue-500" />
                           <div className="min-w-0 flex-1">
                             <p className="truncate font-medium">{p.titre}</p>
-                            <p className="text-[10px] text-muted-foreground">
-                              {p.statut.replace(/_/g, " ")}
+                            <p className="text-[11px] text-muted-foreground">
+                              {PHASES.find((ph) => ph.id === p.phase)?.label ?? p.statut.replace(/_/g, " ")}
+                              {p.statut === "EN_PAUSE" && " · en pause"}
+                              {p.statut === "ANNULE" && " · annulé"}
                             </p>
                           </div>
                           <ArrowRight className="h-3 w-3 mt-1 opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -633,6 +633,7 @@ export default function ContactDetailPage({ params }: Props) {
               </div>
             </div>
           </div>
+        </div>
         </div>
       )}
     </div>

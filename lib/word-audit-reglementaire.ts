@@ -292,7 +292,6 @@ function scenarioBlock(sc: ScenarioAudit, data: AuditReglementaireData): (Paragr
   out.push(
     kvTable([
       { label: "Prime CEE estimée", value: euro(sc.primeCeeEstimee) },
-      { label: "MaPrimeRénov'", value: euro(sc.primeMprEstimee) },
       { label: "Autres aides", value: euro(sc.autresAides) },
       { label: "Total des aides", value: euro(sc.aideTotale), highlight: true },
       { label: "Reste à charge", value: euro(sc.resteACharge), highlight: true },
@@ -497,12 +496,11 @@ export async function generateAuditReglementaireDocx(
   children.push(...sectionTitle(5, "Plan de financement — comparaison scénarios"));
   children.push(
     dataTable(
-      ["Scénario", "Coût HT", "Prime CEE", "MPR", "Autres", "Reste", "TRI"],
+      ["Scénario", "Coût HT", "Prime CEE", "Autres", "Reste", "TRI"],
       data.scenarios.map((sc) => [
         `S${sc.code}`,
         euro(sc.coutTotalHT),
         euro(sc.primeCeeEstimee),
-        euro(sc.primeMprEstimee),
         euro(sc.autresAides),
         euro(sc.resteACharge),
         sc.tempsRetourAns != null ? `${fmt(sc.tempsRetourAns, 1)} ans` : "—",

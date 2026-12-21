@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils";
 import { showApiError, showNetworkError } from "@/lib/api-errors";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
+import AffaireCockpit from "@/components/dashboard/affaire/AffaireCockpit";
 
 /* ─── Types ────────────────────────────────────────────── */
 
@@ -51,12 +52,18 @@ type CategorieCible =
   | "INDUSTRIE"
   | "AGRICULTURE";
 const CATEGORIE_CIBLE_LABELS: Record<CategorieCible, string> = {
-  PARTICULIER: "Particulier",
+  PARTICULIER: "Particulier (hérité)",
   RESIDENTIEL_COLLECTIF: "Résidentiel collectif",
   TERTIAIRE: "Tertiaire",
   INDUSTRIE: "Industrie",
   AGRICULTURE: "Agriculture",
 };
+
+/** Catégories proposées à la saisie : Kilowater est exclusivement B2B.
+ *  PARTICULIER reste dans l'enum pour afficher proprement les données héritées. */
+const CATEGORIES_CIBLE_B2B = (Object.keys(CATEGORIE_CIBLE_LABELS) as CategorieCible[]).filter(
+  (c) => c !== "PARTICULIER",
+);
 type DevisStatut = "BROUILLON" | "ENVOYE" | "ACCEPTE" | "REFUSE";
 type AideStatut = string;
 
@@ -258,13 +265,21 @@ const DEVIS_STATUT_LABELS: Record<DevisStatut, string> = {
 };
 
 const TYPE_LABELS: Record<ClientType, string> = {
-  PARTICULIER: "Particulier",
+  PARTICULIER: "Particulier (hérité)",
   PROFESSIONNEL: "Professionnel",
   COLLECTIVITE: "Collectivité",
 };
 
+/** Aides B2B. Une valeur d'enum héritée (aide particulier) s'affiche « Autre (hérité) ». */
+const AIDE_TYPE_LABELS: Record<string, string> = {
+  CEE: "CEE",
+  ECO_PTZ: "Éco-PTZ",
+  AIDE_LOCALE: "Aide locale",
+  COUP_DE_POUCE: "Coup de pouce",
+  AUTRE: "Autre",
+};
+
 const AIDE_TYPE_COLORS: Record<string, string> = {
-  MAPRIMERENOVV: "bg-violet-500/15 text-violet-400 border-violet-500/20",
   CEE: "bg-sky-500/15 text-sky-400 border-sky-500/20",
   ECO_PTZ: "bg-teal-500/15 text-teal-400 border-teal-500/20",
   AUTRE: "bg-slate-500/15 text-slate-400 border-slate-500/20",
@@ -347,7 +362,7 @@ export default function ProjetDetailPage({ params }: Props) {
     titre: "",
     description: "",
     statut: "EN_ATTENTE" as ProjetStatut,
-    typeClient: "PARTICULIER" as ClientType,
+    typeClient: "PROFESSIONNEL" as ClientType,
     categorieCible: "TERTIAIRE" as CategorieCible,
     typeTravaux: "",
     adresseChantier: "",
@@ -374,6 +389,16 @@ export default function ProjetDetailPage({ params }: Props) {
       .catch((err) => setError(err instanceof Error ? err.message : "Erreur"))
       .finally(() => setLoading(false));
   }, [id]);
+
+  /** Recharge le projet après une action du cockpit (jalons ajoutés, faits, reportés). */
+  async function rechargerProjet() {
+    try {
+      const res = await fetch(`/api/projets/${id}`);
+      if (res.ok) setProjet((await res.json()) as ProjetDetail);
+    } catch {
+      // silencieux : la page garde son état précédent
+    }
+  }
 
   function populateForm(p: ProjetDetail) {
     setForm({
@@ -812,6 +837,15 @@ export default function ProjetDetailPage({ params }: Props) {
         )}
       </AnimatePresence>
 
+      {/* ─── Cockpit d'affaire ───────────────────────── */}
+      {!editing && (
+        <AffaireCockpit
+          projetId={projet.id}
+          jalonsVersion={projet.jalons.map((j) => `${j.id}:${j.fait ? 1 : 0}:${j.echeance}`).join("|")}
+          onJalonsChange={() => void rechargerProjet()}
+        />
+      )}
+
       {/* ─── Content ─────────────────────────────────── */}
       {editing ? (
         /* ─── Mode édition ──────────────────────────── */
@@ -862,7 +896,11 @@ export default function ProjetDetailPage({ params }: Props) {
                 onChange={(e) => setForm({ ...form, typeClient: e.target.value as ClientType })}
                 className={inputClass}
               >
-                <option value="PARTICULIER">Particulier</option>
+                {form.typeClient === "PARTICULIER" && (
+                  <option value="PARTICULIER" disabled>
+                    Particulier (hérité)
+                  </option>
+                )}
                 <option value="PROFESSIONNEL">Professionnel</option>
                 <option value="COLLECTIVITE">Collectivité</option>
               </select>
@@ -876,7 +914,12 @@ export default function ProjetDetailPage({ params }: Props) {
                 }
                 className={inputClass}
               >
-                {(Object.keys(CATEGORIE_CIBLE_LABELS) as CategorieCible[]).map((c) => (
+                {form.categorieCible === "PARTICULIER" && (
+                  <option value="PARTICULIER" disabled>
+                    {CATEGORIE_CIBLE_LABELS.PARTICULIER}
+                  </option>
+                )}
+                {CATEGORIES_CIBLE_B2B.map((c) => (
                   <option key={c} value={c}>
                     {CATEGORIE_CIBLE_LABELS[c]}
                   </option>
@@ -1388,7 +1431,7 @@ export default function ProjetDetailPage({ params }: Props) {
                           AIDE_TYPE_COLORS[aide.type] ?? AIDE_TYPE_COLORS.AUTRE
                         )}
                       >
-                        {aide.type.replace(/_/g, " ")}
+                        {AIDE_TYPE_LABELS[aide.type] ?? "Autre (hérité)"}
                       </span>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm text-tk-text-secondary truncate">{aide.nom}</p>

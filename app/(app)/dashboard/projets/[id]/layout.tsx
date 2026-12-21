@@ -22,7 +22,7 @@ const STATUT_LABELS: Record<string, string> = {
 };
 
 const CATEGORIE_CIBLE_LABELS: Record<string, string> = {
-  PARTICULIER: "Particulier",
+  PARTICULIER: "Particulier (hérité)",
   RESIDENTIEL_COLLECTIF: "Résidentiel collectif",
   TERTIAIRE: "Tertiaire",
   INDUSTRIE: "Industrie",

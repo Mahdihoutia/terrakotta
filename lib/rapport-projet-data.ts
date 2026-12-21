@@ -30,22 +30,11 @@ import {
 } from "./thermal";
 import {
   calculerAides,
-  type FoyerDemandeur,
   type Geste,
   type GesteCode,
 } from "./aides";
 import type { RapportProjetData } from "./pdf-rapport-projet";
 
-/**
- * Foyer fallback pour le calcul MaPrimeRénov' quand aucune variante ne
- * fournit de ressources foyer. À remplacer dès que les ressources foyer
- * sont persistées sur le Projet (cf. audit B3).
- */
-const FOYER_FALLBACK: FoyerDemandeur = {
-  zone: "AUTRES",
-  nbPersonnes: 4,
-  rfr: 28000,
-};
 
 export interface RapportContext {
   data: RapportProjetData;
@@ -81,29 +70,12 @@ export async function buildRapportProjetContext(
       description: true,
       typeTravaux: true,
       adresseChantier: true,
-      categorieCible: true,
       consoFactureChauffage: true,
-      nbPersonnesFoyer: true,
-      rfrFoyer: true,
-      zoneRevenuFoyer: true,
       client: { select: { nom: true, prenom: true } },
     },
   });
   if (!projet) return null;
 
-  const isParticulier = projet.categorieCible === "PARTICULIER";
-  // Foyer demandeur — uniquement pour cible particulier ; sinon MPR non applicable.
-  const foyerProjet: FoyerDemandeur | null =
-    isParticulier &&
-    projet.nbPersonnesFoyer != null &&
-    projet.rfrFoyer != null &&
-    projet.zoneRevenuFoyer != null
-      ? {
-          nbPersonnes: projet.nbPersonnesFoyer,
-          rfr: Number(projet.rfrFoyer),
-          zone: projet.zoneRevenuFoyer,
-        }
-      : null;
 
   const baselineRes = await buildProjetBaseline(projetId);
   if (!baselineRes) return null;
@@ -112,8 +84,6 @@ export async function buildRapportProjetContext(
   // Variante (optionnelle) — applique les gestes à la baseline.
   let varianteNom: string | null = null;
   let gestes: Geste[] = [];
-  // Priorité : foyer du projet (saisi en BDD) > foyer dans inputs variante (PARTICULIER seulement) > fallback démo si PARTICULIER, sinon undefined.
-  let foyer: FoyerDemandeur | undefined = foyerProjet ?? (isParticulier ? FOYER_FALLBACK : undefined);
   if (varianteId) {
     const variante = await prisma.variante.findFirst({
       where: { id: varianteId, projetId, deletedAt: null },
@@ -124,16 +94,12 @@ export async function buildRapportProjetContext(
       try {
         const inputs = JSON.parse(variante.inputsJson) as {
           gestes?: { code: GesteCode; quantite: number; coutHT: number }[];
-          foyer?: FoyerDemandeur;
         };
         gestes = (inputs.gestes ?? []).map((g) => ({
           code: g.code,
           quantite: g.quantite,
           coutHT: g.coutHT,
         }));
-        // Le foyer du projet (BDD) prime ; on n'écrase qu'en l'absence
-        // de saisie projet pour préserver une éventuelle saisie historique.
-        if (!foyerProjet && isParticulier && inputs.foyer) foyer = inputs.foyer;
       } catch {
         /* JSON corrompu — ignore, traite comme variante vide */
       }
@@ -261,7 +227,7 @@ export async function buildRapportProjetContext(
   // Plan de financement — uniquement si la variante porte des gestes chiffrés.
   let aides: RapportProjetData["aides"];
   if (gestes.length > 0) {
-    const a = calculerAides(gestes, foyer);
+    const a = calculerAides(gestes);
     aides = {
       coutTravauxTTC: a.coutTravauxTTC,
       totalAides: a.totalAides,
@@ -283,7 +249,6 @@ export async function buildRapportProjetContext(
       adresseChantier: projet.adresseChantier,
       dateAudit: new Date().toISOString(),
       client: { nom: projet.client.nom, prenom: projet.client.prenom },
-      categorieCible: projet.categorieCible,
     },
     surface: surfaceTotale,
     volume: volumeTotale,
