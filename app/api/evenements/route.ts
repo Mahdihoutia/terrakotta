@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
-import { MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 
 const createSchema = z.object({
   titre: z.string().min(1, "Titre requis"),
@@ -16,6 +16,9 @@ const createSchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   try {
     const { searchParams } = new URL(req.url);
     const mois = searchParams.get("mois"); // format: "2026-04"

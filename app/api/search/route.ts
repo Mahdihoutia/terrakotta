@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/db";
 
 export async function GET(req: NextRequest) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   try {
     const { searchParams } = new URL(req.url);
     const q = searchParams.get("q")?.trim();

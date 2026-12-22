@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { DESTRUCTIVE_ROLES, MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
+import { DESTRUCTIVE_ROLES, MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { updateZoneSchema } from "@/lib/validations/zone";
 import { serializeZone } from "@/lib/api-helpers/batiment";
 
@@ -9,6 +9,9 @@ interface RouteContext {
 }
 
 export async function GET(_req: Request, ctx: RouteContext) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await ctx.params;
   const z = await prisma.zone.findFirst({
     where: { id, deletedAt: null },

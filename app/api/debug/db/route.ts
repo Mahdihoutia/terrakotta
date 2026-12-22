@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Role, ensureRole } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/db";
 
 /**
@@ -8,6 +9,9 @@ import { prisma } from "@/lib/db";
  * À supprimer une fois le bug résolu.
  */
 export async function GET() {
+  const guard = await ensureRole([Role.ADMIN]);
+  if (guard) return guard;
+
   const result: Record<string, unknown> = {
     timestamp: new Date().toISOString(),
     nodeEnv: process.env.NODE_ENV,

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { DESTRUCTIVE_ROLES, MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
+import { DESTRUCTIVE_ROLES, MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { updateBatimentSchema } from "@/lib/validations/batiment";
 import {
   isMigrationPendingError,
@@ -13,6 +13,9 @@ interface RouteContext {
 }
 
 export async function GET(_req: Request, ctx: RouteContext) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await ctx.params;
   try {
     const b = await prisma.batiment.findFirst({

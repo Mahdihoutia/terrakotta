@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
-import {
-  DESTRUCTIVE_ROLES,
-  MUTATION_ROLES,
-  ensureRole,
-} from "@/lib/auth-helpers";
+import { DESTRUCTIVE_ROLES, MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { getLatestCalcul, readCalcul } from "@/lib/calcul-snapshot";
 
 interface IndicateursEnergetiques {
@@ -305,6 +301,9 @@ const includeDetailRelations = {
 
 /** GET /api/projets/[id] — Détail d'un projet avec relations complètes */
 export async function GET(_request: Request, context: RouteContext) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await context.params;
   const projet = await prisma.projet.findFirst({
     where: { id, deletedAt: null },

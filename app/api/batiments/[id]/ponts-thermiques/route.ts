@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { ensureRole, MUTATION_ROLES } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 
 const TYPO = [
   "MUR_DALLE_INTERMEDIAIRE", "MUR_PLANCHER_BAS", "MUR_TOITURE", "MUR_REFEND",
@@ -37,6 +37,9 @@ function serialize(p: {
 }
 
 export async function GET(_req: Request, ctx: RouteContext) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await ctx.params;
   const list = await prisma.pontThermiqueLiaison.findMany({
     where: { batimentId: id, deletedAt: null },

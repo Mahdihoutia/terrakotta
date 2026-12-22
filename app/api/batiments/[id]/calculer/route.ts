@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { calculerBilanBatiment, isMigrationPendingError } from "@/lib/api-helpers/batiment";
 
 interface RouteContext {
@@ -6,6 +7,9 @@ interface RouteContext {
 }
 
 export async function POST(_req: Request, ctx: RouteContext) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await ctx.params;
   try {
     const bilan = await calculerBilanBatiment(id);

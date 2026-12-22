@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { ensureRole, MUTATION_ROLES } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import {
   calculerTrajectoire,
   simulerGestes,
@@ -106,6 +106,9 @@ function computeTrajectory(profil: {
 }
 
 export async function GET(_req: Request, ctx: Ctx) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await ctx.params;
   const projet = await prisma.projet.findFirst({
     where: { id, deletedAt: null },

@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
-import { MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 
 /** GET /api/leads — Liste tous les leads */
 export async function GET(request: Request) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   try {
     const { searchParams } = new URL(request.url);
     const statut = searchParams.get("statut");

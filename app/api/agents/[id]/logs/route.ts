@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/db";
 
 interface RouteContext {
@@ -7,6 +8,9 @@ interface RouteContext {
 
 /** GET /api/agents/:id/logs — Historique des actions */
 export async function GET(request: Request, context: RouteContext) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   try {
     const { id } = await context.params;
     const { searchParams } = new URL(request.url);

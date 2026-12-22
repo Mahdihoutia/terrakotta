@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import {
-  DESTRUCTIVE_ROLES,
-  MUTATION_ROLES,
-  ensureRole,
-} from "@/lib/auth-helpers";
+import { DESTRUCTIVE_ROLES, MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { updateMateriauSchema } from "@/lib/validations/materiau";
 import { serializeMateriau } from "@/lib/api-helpers/materiau";
 
@@ -13,6 +9,9 @@ interface RouteContext {
 }
 
 export async function GET(_req: Request, ctx: RouteContext) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await ctx.params;
   const m = await prisma.materiau.findFirst({
     where: { id, deletedAt: null },

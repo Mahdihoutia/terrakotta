@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { createPosteCatalogueSchema } from "@/lib/validations/poste-catalogue";
 
 interface PosteRow {
@@ -33,6 +33,9 @@ function serializePoste(p: PosteRow) {
 
 /** GET /api/postes-catalogue — Liste les postes (filtre catégorie, recherche). */
 export async function GET(request: Request) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { searchParams } = new URL(request.url);
   const categorie = searchParams.get("categorie");
   const search = searchParams.get("search")?.trim();

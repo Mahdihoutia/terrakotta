@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { ensureRole, MUTATION_ROLES } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { createZoneParoiSchema } from "@/lib/validations/zone";
 import { serializeZoneParoi } from "@/lib/api-helpers/batiment";
 
@@ -9,6 +9,9 @@ interface RouteContext {
 }
 
 export async function GET(_req: Request, ctx: RouteContext) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await ctx.params;
   const list = await prisma.zoneParoi.findMany({
     where: { zoneId: id },

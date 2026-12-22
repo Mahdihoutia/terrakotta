@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/db";
 
 /**
@@ -18,6 +19,9 @@ import { prisma } from "@/lib/db";
 type ListMode = "imminent" | "upcoming";
 
 export async function GET() {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const now = new Date();
 
   const startOfToday = new Date(now);

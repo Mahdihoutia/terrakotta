@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { ensureRole, MUTATION_ROLES } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { createBatimentSchema } from "@/lib/validations/batiment";
 import { isMigrationPendingError, serializeBatiment } from "@/lib/api-helpers/batiment";
 
 export async function GET(request: Request) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { searchParams } = new URL(request.url);
   const projetId = searchParams.get("projetId");
 

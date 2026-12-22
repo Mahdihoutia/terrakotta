@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { parseFile } from "@/lib/imports/parse";
 import {
   CONTACT_SCHEMA_FIELDS,
@@ -9,6 +10,9 @@ import { ContactImportRow } from "@/lib/imports/schemas/contact";
 const MAX_BYTES = 5 * 1024 * 1024;
 
 export async function POST(request: Request) {
+  const guard = await ensureRole(MUTATION_ROLES);
+  if (guard) return guard;
+
   const form = await request.formData();
   const file = form.get("file");
   if (!(file instanceof File)) {

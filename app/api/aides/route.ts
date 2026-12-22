@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
-import { MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 
 const createAideSchema = z.object({
   projetId: z.string().min(1, "Le projet est requis"),
@@ -56,6 +56,9 @@ function serializeAide(a: {
 
 // ─── GET /api/aides ────────────────────────────────────────────
 export async function GET(req: NextRequest) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   try {
     const { searchParams } = new URL(req.url);
     const projetId = searchParams.get("projetId");

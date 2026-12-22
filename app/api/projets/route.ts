@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
-import { MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 
 /** Serialize a Projet row for JSON responses */
 function serializeProjet(p: {
@@ -109,6 +109,9 @@ function parseIsoDate(raw: string | null): Date | null {
 /** GET /api/projets — Liste filtrable : statut, clientId, q (search),
  *  categorieCible, budgetMin/Max, dateDebutFrom/To. */
 export async function GET(request: Request) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { searchParams } = new URL(request.url);
   const statut = searchParams.get("statut");
   const clientId = searchParams.get("clientId");

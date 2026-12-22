@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import {
   buildProjetNotePrefill,
   FICHES_DISPONIBLES,
@@ -20,6 +21,9 @@ const FICHE_IDS = new Set(FICHES_DISPONIBLES.map((f) => f.id));
  * défaut est déduite de la catégorie du projet (PAC air/eau).
  */
 export async function GET(req: Request, ctx: Ctx) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await ctx.params;
   const url = new URL(req.url);
   const ficheParam = url.searchParams.get("fiche");

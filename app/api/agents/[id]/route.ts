@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { DESTRUCTIVE_ROLES, MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -9,6 +10,9 @@ interface RouteContext {
 
 /** GET /api/agents/:id — Détail d'un agent avec logs récents */
 export async function GET(_request: Request, context: RouteContext) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   try {
     const { id } = await context.params;
     const agent = await prisma.aIAgent.findUnique({
@@ -49,6 +53,9 @@ const updateSchema = z.object({
 
 /** PATCH /api/agents/:id — Mettre à jour un agent */
 export async function PATCH(request: Request, context: RouteContext) {
+  const guard = await ensureRole(MUTATION_ROLES);
+  if (guard) return guard;
+
   try {
     const { id } = await context.params;
     const body = await request.json();
@@ -78,6 +85,9 @@ export async function PATCH(request: Request, context: RouteContext) {
 
 /** DELETE /api/agents/:id */
 export async function DELETE(_request: Request, context: RouteContext) {
+  const guard = await ensureRole(DESTRUCTIVE_ROLES);
+  if (guard) return guard;
+
   try {
     const { id } = await context.params;
     await prisma.aIAgent.delete({ where: { id } });

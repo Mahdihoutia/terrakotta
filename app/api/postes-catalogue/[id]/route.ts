@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import {
-  DESTRUCTIVE_ROLES,
-  MUTATION_ROLES,
-  ensureRole,
-} from "@/lib/auth-helpers";
+import { DESTRUCTIVE_ROLES, MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { updatePosteCatalogueSchema } from "@/lib/validations/poste-catalogue";
 
 interface RouteContext {
@@ -40,6 +36,9 @@ function serializePoste(p: PosteRow) {
 }
 
 export async function GET(_req: Request, ctx: RouteContext) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await ctx.params;
   const poste = await prisma.posteCatalogue.findFirst({
     where: { id, deletedAt: null },

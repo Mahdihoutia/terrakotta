@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
 
@@ -94,6 +95,9 @@ const searchSchema = z.object({
 // ─── POST /api/prospection ───────────────────────────────────────
 
 export async function POST(req: NextRequest) {
+  const guard = await ensureRole(MUTATION_ROLES);
+  if (guard) return guard;
+
   try {
     const body: unknown = await req.json();
     const result = searchSchema.safeParse(body);
@@ -197,6 +201,9 @@ export async function POST(req: NextRequest) {
 // ─── GET /api/prospection — Statistiques ─────────────────────────
 
 export async function GET() {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   try {
     const [total, bySource, byScore, byRole, byDepartement, recent] = await Promise.all([
       prisma.lead.count({ where: { source: { in: [...ALL_LEGACY_SOURCES] } } }),

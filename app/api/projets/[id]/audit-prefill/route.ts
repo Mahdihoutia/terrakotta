@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { buildProjetAuditPrefill } from "@/lib/projet-to-audit-mapping";
 
 interface Ctx {
@@ -14,6 +15,9 @@ interface Ctx {
  * vers l'éditeur Audit du module Documents.
  */
 export async function GET(_req: Request, ctx: Ctx) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await ctx.params;
   const res = await buildProjetAuditPrefill(id);
   if (!res.ok) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { generateFactureNumero } from "@/lib/numerotation";
 import { createFactureSchema } from "@/lib/validations/facture";
 
@@ -66,6 +66,9 @@ const includeRelations = {
 
 /** GET /api/factures — Liste les factures actives avec filtres optionnels. */
 export async function GET(request: Request) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { searchParams } = new URL(request.url);
   const statut = searchParams.get("statut");
   const clientId = searchParams.get("clientId");

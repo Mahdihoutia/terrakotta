@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { ensureRole, MUTATION_ROLES } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import {
   createParoiSchema,
   PAROI_TYPES,
@@ -10,6 +10,9 @@ import { serializeParoi, recalcParoiCache } from "@/lib/api-helpers/paroi";
 
 /** GET /api/parois — Liste filtrable par type. */
 export async function GET(request: Request) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { searchParams } = new URL(request.url);
   const type = searchParams.get("type");
 

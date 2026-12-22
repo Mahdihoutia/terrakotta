@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { after } from "next/server";
 import { prisma } from "@/lib/db";
 import { processContactImport } from "@/lib/imports/processor/contact";
@@ -6,6 +7,9 @@ import { processContactImport } from "@/lib/imports/processor/contact";
 const MAX_ROWS = 1000;
 
 export async function POST(request: Request) {
+  const guard = await ensureRole(MUTATION_ROLES);
+  if (guard) return guard;
+
   const body = (await request.json()) as {
     filename?: string;
     mapping?: Record<string, string | null>;

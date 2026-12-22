@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import {
-  DESTRUCTIVE_ROLES,
-  MUTATION_ROLES,
-  ensureRole,
-} from "@/lib/auth-helpers";
+import { DESTRUCTIVE_ROLES, MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { updateFactureSchema } from "@/lib/validations/facture";
 
 interface RouteContext {
@@ -115,6 +111,9 @@ const includeDetailRelations = {
 
 /** GET /api/factures/[id] — Détail d'une facture. */
 export async function GET(_request: Request, context: RouteContext) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await context.params;
   const facture = await prisma.facture.findFirst({
     where: { id, deletedAt: null },

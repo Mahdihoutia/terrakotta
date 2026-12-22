@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { ensureRole, MUTATION_ROLES } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { createScenarioSchema } from "@/lib/validations/scenario";
 import { isMigrationPendingError, serializeScenario } from "@/lib/api-helpers/batiment";
 
 export async function GET() {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   try {
     const list = await prisma.scenarioOccupation.findMany({
       where: { deletedAt: null },

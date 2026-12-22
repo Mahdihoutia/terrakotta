@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { ensureRole, MUTATION_ROLES } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import {
   createMateriauSchema,
   MATERIAU_CATEGORIES,
@@ -17,6 +17,9 @@ const NO_CACHE_HEADERS = {
 
 /** GET /api/materiaux — Liste filtrable. */
 export async function GET(request: Request) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { searchParams } = new URL(request.url);
   const categorie = searchParams.get("categorie");
   const search = searchParams.get("search")?.trim();

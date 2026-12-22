@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 
 /** GET /api/agents — Liste tous les agents */
 export async function GET() {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   try {
     const agents = await prisma.aIAgent.findMany({
       orderBy: { createdAt: "desc" },
@@ -59,6 +63,9 @@ const createAgentSchema = z.object({
 
 /** POST /api/agents — Créer un agent */
 export async function POST(request: Request) {
+  const guard = await ensureRole(MUTATION_ROLES);
+  if (guard) return guard;
+
   try {
     const body = await request.json();
     const data = createAgentSchema.parse(body);

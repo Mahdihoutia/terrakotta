@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { MUTATION_ROLES, ensureRole } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/db";
 
 interface RouteContext {
@@ -6,7 +7,10 @@ interface RouteContext {
 }
 
 /** POST /api/agents/:id/execute — Exécuter une action manuelle de l'agent */
-export async function POST(_request: Request, context: RouteContext) {
+export async function POST(request: Request, context: RouteContext) {
+  const guard = await ensureRole(MUTATION_ROLES);
+  if (guard) return guard;
+
   try {
     const { id } = await context.params;
     const agent = await prisma.aIAgent.findUnique({ where: { id } });
@@ -25,7 +29,7 @@ export async function POST(_request: Request, context: RouteContext) {
     const config = agent.configuration as Record<string, unknown>;
 
     if (agent.type === "PROSPECTION") {
-      return await executeProspection(id, config);
+      return await executeProspection(id, config, request.headers.get("cookie") ?? "");
     }
 
     if (agent.type === "COMMUNICATION") {
@@ -39,7 +43,11 @@ export async function POST(_request: Request, context: RouteContext) {
   }
 }
 
-async function executeProspection(agentId: string, config: Record<string, unknown>) {
+async function executeProspection(
+  agentId: string,
+  config: Record<string, unknown>,
+  cookie: string,
+) {
   const sources = (config.sources as string[]) || ["PAGES_JAUNES", "SOCIETE_COM", "WEB_SCRAPING", "SIRENE", "BODACC", "DPE_ADEME", "BOAMP", "PERMIS_CONSTRUIRE"];
   const maxLeads = (config.maxLeadsParJour as number) || 20;
   const regions = (config.regions as string[]) || [];
@@ -59,7 +67,8 @@ async function executeProspection(agentId: string, config: Record<string, unknow
     const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
     const res = await fetch(`${baseUrl}/api/prospection`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      // Relaie la session de l'utilisateur : /api/prospection exige une connexion.
+      headers: { "Content-Type": "application/json", cookie },
       body: JSON.stringify({
         sources: sources.filter((s: string) =>
           ["PAGES_JAUNES", "SOCIETE_COM", "WEB_SCRAPING", "SIRENE", "BODACC", "DPE_ADEME", "BOAMP", "PERMIS_CONSTRUIRE"].includes(s),
@@ -71,6 +80,7 @@ async function executeProspection(agentId: string, config: Record<string, unknow
     });
 
     const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? `Prospection : HTTP ${res.status}`);
 
     // Log each created lead
     if (data.leads) {

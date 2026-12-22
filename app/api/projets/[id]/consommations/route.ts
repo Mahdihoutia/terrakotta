@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { ensureRole, MUTATION_ROLES } from "@/lib/auth-helpers";
+import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
 
 const VECTEURS = ["ELEC", "GAZ_NATUREL", "FIOUL", "BOIS", "PROPANE", "RESEAU_CHALEUR"] as const;
 const SOURCES = ["R", "E", "F"] as const;
@@ -47,6 +47,9 @@ function serialize(c: {
 }
 
 export async function GET(_req: Request, ctx: Ctx) {
+  const guard = await ensureRole(READ_ROLES);
+  if (guard) return guard;
+
   const { id } = await ctx.params;
   const list = await prisma.consoRelevee.findMany({
     where: { projetId: id, deletedAt: null },
