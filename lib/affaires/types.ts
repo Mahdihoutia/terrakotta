@@ -45,6 +45,17 @@ export interface InterlocuteurDTO {
   notes: string | null;
 }
 
+export interface SiteDTO {
+  id: string;
+  clientId: string;
+  nom: string | null;
+  adresse: string;
+  codePostal: string | null;
+  ville: string | null;
+  notes: string | null;
+  projets: { id: string; titre: string; statut: string; phase: ProjetPhase }[];
+}
+
 export interface ActiviteDTO {
   id: string;
   type: ActiviteType;

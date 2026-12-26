@@ -184,6 +184,7 @@ model Client {
   factures       Facture[]
   evenements     Evenement[]
   interlocuteurs Interlocuteur[]
+  sites          Site[]
   activites      Activite[]
 
   @@index([deletedAt])
@@ -235,7 +236,10 @@ model Projet {
   /// Catégorie de cible (B2B). PARTICULIER : valeur héritée, plus proposée à la saisie.
   categorieCible  CategorieCible      @default(TERTIAIRE) @map("categorie_cible")
   typeTravaux     String?             @map("type_travaux")
+  /// Copie de l'adresse du site, lue par les PDF et notes. Écrite par l'API à partir de `siteId`.
   adresseChantier String?             @map("adresse_chantier")
+  siteId          String?             @map("site_id")
+  site            Site?               @relation(fields: [siteId], references: [id], onDelete: SetNull)
   budgetPrevu     Decimal?            @map("budget_prevu")
   budgetDepense   Decimal?            @default(0) @map("budget_depense")
   dateDebut       DateTime?           @map("date_debut")
@@ -290,6 +294,7 @@ model Projet {
   updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
+  @@index([siteId])
   @@index([deletedAt])
   @@map("projets")
 }
@@ -829,6 +834,27 @@ enum LeadSource {
 }
 
 // ─── Pilotage d'affaires : interlocuteurs, journal, intervenants, pièces ───
+
+/// Site de chantier d'un compte : un client peut en avoir plusieurs.
+model Site {
+  id         String    @id @default(cuid())
+  clientId   String    @map("client_id")
+  client     Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  /// Nom d'usage : « Résidence Les Oliviers », « Entrepôt Nord »…
+  nom        String?
+  adresse    String
+  codePostal String?   @map("code_postal")
+  ville      String?
+  notes      String?
+  projets    Projet[]
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+
+  @@index([clientId])
+  @@index([deletedAt])
+  @@map("sites")
+}
 
 model Interlocuteur {
   id        String     @id @default(cuid())

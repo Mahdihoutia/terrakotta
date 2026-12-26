@@ -2,8 +2,9 @@ import type {
   Activite,
   Interlocuteur,
   ProjetIntervenant,
+  Site,
 } from "@prisma/client";
-import type { ActiviteDTO, InterlocuteurDTO, IntervenantDTO } from "./types";
+import type { ActiviteDTO, InterlocuteurDTO, IntervenantDTO, SiteDTO } from "./types";
 
 export function serializeInterlocuteur(i: Interlocuteur): InterlocuteurDTO {
   return {
@@ -16,6 +17,28 @@ export function serializeInterlocuteur(i: Interlocuteur): InterlocuteurDTO {
     telephone: i.telephone,
     principal: i.principal,
     notes: i.notes,
+  };
+}
+
+/** Projets d'un site affichés avec lui (hors corbeille). */
+export const includeSite = {
+  projets: {
+    where: { deletedAt: null },
+    select: { id: true, titre: true, statut: true, phase: true },
+    orderBy: { updatedAt: "desc" as const },
+  },
+};
+
+export function serializeSite(s: Site & { projets: SiteDTO["projets"] }): SiteDTO {
+  return {
+    id: s.id,
+    clientId: s.clientId,
+    nom: s.nom,
+    adresse: s.adresse,
+    codePostal: s.codePostal,
+    ville: s.ville,
+    notes: s.notes,
+    projets: s.projets,
   };
 }
 

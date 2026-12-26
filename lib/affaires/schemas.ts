@@ -22,6 +22,16 @@ export const interlocuteurSchema = z.object({
   notes: texte(1000),
 });
 
+export const siteSchema = z.object({
+  nom: texte(150),
+  adresse: z.string().trim().min(1, "L'adresse est requise").max(300),
+  codePostal: z
+    .union([z.string().trim().regex(/^\d{5}$/, "Code postal : 5 chiffres attendus"), z.literal(""), z.null()])
+    .optional(),
+  ville: texte(120),
+  notes: texte(1000),
+});
+
 export const activiteSchema = z
   .object({
     type: z.enum(["NOTE", "APPEL", "EMAIL", "VISITE", "REUNION"]).default("NOTE"),

@@ -113,7 +113,9 @@ export async function POST(req: Request, ctx: RouteContext) {
         statut: "EN_ATTENTE",
         typeClient: source.typeClient,
         typeTravaux: source.typeTravaux,
-        adresseChantier: source.adresseChantier,
+        // Le site appartient au client : il ne suit que si le client est le même.
+        siteId: targetClientId === source.clientId ? source.siteId : null,
+        adresseChantier: targetClientId === source.clientId ? source.adresseChantier : null,
         budgetPrevu: source.budgetPrevu,
         // budgetDepense, dateDebut, dateFin volontairement reset
         clientId: targetClientId,

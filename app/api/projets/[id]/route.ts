@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
 import { DESTRUCTIVE_ROLES, MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
+import { chargerSiteDuClient } from "@/lib/affaires/site-du-client";
+import { formaterAdresse } from "@/lib/affaires/sites";
 import { getLatestCalcul, readCalcul } from "@/lib/calcul-snapshot";
 
 interface IndicateursEnergetiques {
@@ -102,6 +104,8 @@ function serializeProjetDetail(p: {
   categorieCible: string;
   typeTravaux: string | null;
   adresseChantier: string | null;
+  siteId: string | null;
+  site: { nom: string | null } | null;
   budgetPrevu: unknown;
   budgetDepense: unknown;
   dateDebut: Date | null;
@@ -173,6 +177,8 @@ function serializeProjetDetail(p: {
     categorieCible: p.categorieCible,
     typeTravaux: p.typeTravaux,
     adresseChantier: p.adresseChantier,
+    siteId: p.siteId,
+    siteNom: p.site?.nom ?? null,
     budgetPrevu: p.budgetPrevu ? Number(p.budgetPrevu) : null,
     budgetDepense: p.budgetDepense ? Number(p.budgetDepense) : null,
     dateDebut: p.dateDebut ? p.dateDebut.toISOString() : null,
@@ -231,6 +237,7 @@ function serializeProjetDetail(p: {
 }
 
 const includeDetailRelations = {
+  site: { select: { nom: true } },
   client: {
     select: {
       id: true,
@@ -341,7 +348,8 @@ const updateProjetSchema = z.object({
     ])
     .optional(),
   typeTravaux: z.string().nullable().optional(),
-  adresseChantier: z.string().nullable().optional(),
+  /** Site de chantier du client. L'adresse du projet en est déduite. */
+  siteId: z.string().min(1).nullable().optional(),
   budgetPrevu: z.number().nullable().optional(),
   budgetDepense: z.number().nullable().optional(),
   dateDebut: z.string().datetime({ offset: true }).nullable().optional(),
@@ -391,7 +399,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   // Vérifier que le projet n'est pas dans la corbeille
   const existing = await prisma.projet.findFirst({
     where: { id, deletedAt: null },
-    select: { id: true },
+    select: { id: true, clientId: true },
   });
   if (!existing) {
     return NextResponse.json({ error: "Projet introuvable" }, { status: 404 });
@@ -413,6 +421,18 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   // Convert date strings to Date objects for Prisma
   const prismaData: Record<string, unknown> = { ...data };
+  const clientId = data.clientId ?? existing.clientId;
+  if (data.siteId) {
+    const site = await chargerSiteDuClient(data.siteId, clientId);
+    if (!site) {
+      return NextResponse.json({ error: "Ce site n'appartient pas au client choisi." }, { status: 400 });
+    }
+    prismaData.adresseChantier = formaterAdresse(site);
+  } else if (data.siteId === null || clientId !== existing.clientId) {
+    // Site retiré, ou client changé sans nouveau site : l'ancienne adresse n'est plus valable.
+    prismaData.siteId = null;
+    prismaData.adresseChantier = null;
+  }
   if (data.dateDebut !== undefined) {
     prismaData.dateDebut = data.dateDebut ? new Date(data.dateDebut) : null;
   }

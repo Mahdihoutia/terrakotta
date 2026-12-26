@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   FolderKanban,
+  MapPin,
   Plus,
   Filter,
   Search,
@@ -35,6 +36,7 @@ import { toast } from "sonner";
 import { useLocalStorage } from "@/lib/hooks/useLocalStorage";
 import { motion, AnimatePresence } from "framer-motion";
 import ProjetsKanban from "@/components/dashboard/ProjetsKanban";
+import SitePicker from "@/components/dashboard/affaire/SitePicker";
 
 type ProjetStatut = "EN_ATTENTE" | "EN_COURS" | "EN_PAUSE" | "TERMINE" | "ANNULE";
 type ClientType = "PARTICULIER" | "PROFESSIONNEL" | "COLLECTIVITE";
@@ -68,12 +70,13 @@ interface Projet {
   categorieCible: CategorieCible;
   typeTravaux: string | null;
   adresseChantier: string | null;
+  siteNom: string | null;
   budgetPrevu: number | null;
   budgetDepense: number | null;
   dateDebut: string | null;
   dateFin: string | null;
   clientId: string;
-  client: { id: string; nom: string; prenom: string | null; type: string };
+  client: { id: string; nom: string; prenom: string | null; raisonSociale: string | null; type: string };
   jalonsCount: number;
   devisCount: number;
   aidesCount: number;
@@ -85,7 +88,17 @@ interface ClientOption {
   id: string;
   nom: string;
   prenom: string | null;
+  raisonSociale: string | null;
+  adresse: string | null;
+  codePostal: string | null;
+  ville: string | null;
   type: string;
+}
+
+/** « SCI Les Oliviers (Pierre Oliviers) », ou la personne seule sans raison sociale. */
+function nomClient(c: { nom: string; prenom: string | null; raisonSociale: string | null }): string {
+  const personne = [c.prenom, c.nom].filter(Boolean).join(" ");
+  return c.raisonSociale ? `${c.raisonSociale} (${personne})` : personne;
 }
 
 interface AdvancedFilters {
@@ -193,10 +206,9 @@ const EMPTY_FORM = {
   titre: "",
   description: "",
   clientId: "",
-  typeClient: "PROFESSIONNEL" as ClientType,
   categorieCible: "" as CategorieCible | "",
   typeTravaux: "",
-  adresseChantier: "",
+  siteId: null as string | null,
   budgetPrevu: "",
   dateDebut: "",
   dateFin: "",
@@ -267,6 +279,25 @@ export default function ProjetsPage() {
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [aidesCEE, setAidesCEE] = useState<AideCEE[]>([]);
   const [submitting, setSubmitting] = useState(false);
+
+  // Arrivée depuis un site de la fiche contact : formulaire ouvert et prérempli.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("nouveau") !== "1") return;
+    setForm((f) => ({ ...f, clientId: params.get("clientId") ?? "", siteId: params.get("siteId") }));
+    setShowForm(true);
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
+  /** Un site appartient à un seul client : changer de client réinitialise le site. */
+  function choisirClient(clientId: string) {
+    setForm((f) => ({ ...f, clientId, siteId: null }));
+  }
+
+  const clientChoisi = clients.find((c) => c.id === form.clientId);
+  const adresseDuClient = clientChoisi?.adresse
+    ? { adresse: clientChoisi.adresse, codePostal: clientChoisi.codePostal, ville: clientChoisi.ville }
+    : null;
 
   const buildProjetsQuery = useCallback(
     (statut: string, q: string, adv: AdvancedFilters): string => {
@@ -463,10 +494,10 @@ export default function ProjetsPage() {
       titre: form.titre,
       description: form.description || undefined,
       clientId: form.clientId,
-      typeClient: form.typeClient,
+      typeClient: clients.find((c) => c.id === form.clientId)?.type === "COLLECTIVITE" ? "COLLECTIVITE" : "PROFESSIONNEL",
       categorieCible: form.categorieCible,
       typeTravaux: form.typeTravaux || undefined,
-      adresseChantier: form.adresseChantier || undefined,
+      siteId: form.siteId ?? undefined,
       budgetPrevu: form.budgetPrevu ? Number(form.budgetPrevu) : undefined,
       dateDebut: form.dateDebut ? new Date(form.dateDebut).toISOString() : undefined,
       dateFin: form.dateFin ? new Date(form.dateFin).toISOString() : undefined,
@@ -598,6 +629,35 @@ export default function ProjetsPage() {
                   <X className="h-4 w-4" />
                 </button>
               </div>
+              {/* Client puis site de chantier : le socle du projet */}
+              <div className="mb-5 space-y-4 border-b border-tk-border pb-5">
+                <div className="space-y-1.5 sm:max-w-md">
+                  <label htmlFor="projet-client" className="text-xs font-medium text-tk-text-muted">Client *</label>
+                  <select
+                    id="projet-client"
+                    value={form.clientId}
+                    onChange={(e) => choisirClient(e.target.value)}
+                    className="w-full rounded-lg border border-tk-border bg-tk-surface px-3 py-2 text-sm text-tk-text"
+                  >
+                    <option value="">Sélectionner un client</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {nomClient(c)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-tk-text-muted">Site de chantier</p>
+                  <SitePicker
+                    clientId={form.clientId}
+                    value={form.siteId}
+                    onChange={(siteId) => setForm((f) => ({ ...f, siteId }))}
+                    adresseContact={adresseDuClient}
+                    autoSelection
+                  />
+                </div>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-tk-text-muted">Titre *</label>
@@ -605,35 +665,9 @@ export default function ProjetsPage() {
                     type="text"
                     value={form.titre}
                     onChange={(e) => setForm({ ...form, titre: e.target.value })}
-                    placeholder="Ex: Rénovation Villa Dupont"
+                    placeholder="Remplacement chaufferie bâtiment A"
                     className="w-full rounded-lg border border-tk-border bg-tk-surface px-3 py-2 text-sm text-tk-text"
                   />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-tk-text-muted">Client *</label>
-                  <select
-                    value={form.clientId}
-                    onChange={(e) => setForm({ ...form, clientId: e.target.value })}
-                    className="w-full rounded-lg border border-tk-border bg-tk-surface px-3 py-2 text-sm text-tk-text"
-                  >
-                    <option value="">Sélectionner un client</option>
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.prenom ? `${c.prenom} ${c.nom}` : c.nom} ({c.type.charAt(0) + c.type.slice(1).toLowerCase()})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-tk-text-muted">Type de client</label>
-                  <select
-                    value={form.typeClient}
-                    onChange={(e) => setForm({ ...form, typeClient: e.target.value as ClientType })}
-                    className="w-full rounded-lg border border-tk-border bg-tk-surface px-3 py-2 text-sm text-tk-text"
-                  >
-                    <option value="PROFESSIONNEL">Professionnel</option>
-                    <option value="COLLECTIVITE">Collectivité</option>
-                  </select>
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-tk-text-muted">
@@ -671,16 +705,6 @@ export default function ProjetsPage() {
                       </option>
                     ))}
                   </select>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-tk-text-muted">Adresse chantier</label>
-                  <input
-                    type="text"
-                    value={form.adresseChantier}
-                    onChange={(e) => setForm({ ...form, adresseChantier: e.target.value })}
-                    placeholder="Adresse du chantier"
-                    className="w-full rounded-lg border border-tk-border bg-tk-surface px-3 py-2 text-sm text-tk-text"
-                  />
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-tk-text-muted">Budget prévu</label>
@@ -1213,10 +1237,14 @@ export default function ProjetsPage() {
                       </p>
                       <p className="text-[10px] text-tk-text-faint flex items-center gap-1">
                         <Briefcase className="h-2.5 w-2.5" />
-                        {projet.client.prenom
-                          ? `${projet.client.prenom} ${projet.client.nom}`
-                          : projet.client.nom}
+                        {nomClient(projet.client)}
                       </p>
+                      {projet.adresseChantier && (
+                        <p className="flex items-center gap-1 text-[10px] text-tk-text-faint" title={projet.adresseChantier}>
+                          <MapPin className="h-2.5 w-2.5 shrink-0" />
+                          <span className="max-w-[260px] truncate">{projet.siteNom ?? projet.adresseChantier}</span>
+                        </p>
+                      )}
                     </Link>
                   </TableCell>
                   <TableCell>

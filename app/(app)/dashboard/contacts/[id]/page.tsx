@@ -33,6 +33,7 @@ import { toast } from "sonner";
 import type { ClientType, LeadStatus, LeadSource } from "@/types";
 import { motion, AnimatePresence } from "framer-motion";
 import ContactPilotage from "@/components/dashboard/affaire/ContactPilotage";
+import SitesCard from "@/components/dashboard/affaire/SitesCard";
 import CompteSynthese from "@/components/dashboard/affaire/CompteSynthese";
 import { PHASES } from "@/lib/affaires/phases";
 
@@ -476,13 +477,22 @@ export default function ContactDetailPage({ params }: Props) {
               </div>
             </div>
 
+            <SitesCard
+              clientId={contact.id}
+              adresseContact={
+                contact.adresse
+                  ? { adresse: contact.adresse, codePostal: contact.codePostal, ville: contact.ville }
+                  : null
+              }
+            />
+
             <ContactPilotage clientId={contact.id} />
 
             {/* Adresse */}
             <div className="rounded-2xl border bg-card p-6">
               <h2 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-muted-foreground" />
-                Adresse
+                Adresse du contact (siège, facturation)
               </h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">

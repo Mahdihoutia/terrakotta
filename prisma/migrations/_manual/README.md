@@ -71,3 +71,7 @@ npx prisma migrate resolve --applied <nom_de_la_migration>
   déploiement et accord explicite** : supprime les colonnes
   `projets.nb_personnes_foyer`, `rfr_foyer`, `zone_revenu_foyer` et l'enum
   `ZoneRevenuFoyer` (MaPrimeRénov' particuliers, hors cible B2B).
+- `2026_12_27_add_sites.sql` — Sites de chantier : table `sites` (plusieurs
+  adresses par client) et colonne `projets.site_id`. Reprise : un site créé par
+  adresse de chantier déjà saisie. Additif et idempotent. **À exécuter avant
+  de déployer** le code qui lit `site_id`, puis `npx prisma generate`.

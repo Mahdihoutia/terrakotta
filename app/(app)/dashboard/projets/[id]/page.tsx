@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils";
 import { showApiError, showNetworkError } from "@/lib/api-errors";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
+import SitePicker from "@/components/dashboard/affaire/SitePicker";
 import AffaireCockpit from "@/components/dashboard/affaire/AffaireCockpit";
 
 /* ─── Types ────────────────────────────────────────────── */
@@ -131,6 +132,8 @@ interface ProjetDetail {
   categorieCible: CategorieCible;
   typeTravaux: string | null;
   adresseChantier: string | null;
+  siteId: string | null;
+  siteNom: string | null;
   budgetPrevu: number | null;
   budgetDepense: number | null;
   dateDebut: string | null;
@@ -365,7 +368,7 @@ export default function ProjetDetailPage({ params }: Props) {
     typeClient: "PROFESSIONNEL" as ClientType,
     categorieCible: "TERTIAIRE" as CategorieCible,
     typeTravaux: "",
-    adresseChantier: "",
+    siteId: null as string | null,
     budgetPrevu: "",
     budgetDepense: "",
     dateDebut: "",
@@ -408,7 +411,7 @@ export default function ProjetDetailPage({ params }: Props) {
       typeClient: p.typeClient,
       categorieCible: p.categorieCible,
       typeTravaux: p.typeTravaux ?? "",
-      adresseChantier: p.adresseChantier ?? "",
+      siteId: p.siteId,
       budgetPrevu: p.budgetPrevu != null ? String(p.budgetPrevu) : "",
       budgetDepense: p.budgetDepense != null ? String(p.budgetDepense) : "",
       dateDebut: p.dateDebut ? p.dateDebut.slice(0, 10) : "",
@@ -450,7 +453,8 @@ export default function ProjetDetailPage({ params }: Props) {
           typeClient: form.typeClient,
           categorieCible: form.categorieCible,
           typeTravaux: form.typeTravaux.trim() || null,
-          adresseChantier: form.adresseChantier.trim() || null,
+          // Envoyé seulement s'il change : une ancienne adresse sans site reste intacte.
+          ...(form.siteId !== projet?.siteId ? { siteId: form.siteId } : {}),
           budgetPrevu,
           budgetDepense,
           dateDebut: form.dateDebut ? new Date(form.dateDebut).toISOString() : null,
@@ -930,7 +934,7 @@ export default function ProjetDetailPage({ params }: Props) {
               <label className={labelClass}>Client *</label>
               <select
                 value={form.clientId}
-                onChange={(e) => setForm({ ...form, clientId: e.target.value })}
+                onChange={(e) => setForm({ ...form, clientId: e.target.value, siteId: null })}
                 className={inputClass}
               >
                 <option value="">Sélectionner un client</option>
@@ -958,13 +962,11 @@ export default function ProjetDetailPage({ params }: Props) {
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label className={labelClass}>Adresse du chantier</label>
-              <input
-                type="text"
-                value={form.adresseChantier}
-                onChange={(e) => setForm({ ...form, adresseChantier: e.target.value })}
-                placeholder="Adresse complète"
-                className={inputClass}
+              <p className={labelClass}>Site de chantier</p>
+              <SitePicker
+                clientId={form.clientId}
+                value={form.siteId}
+                onChange={(siteId) => setForm((f) => ({ ...f, siteId }))}
               />
             </div>
             <div>
@@ -1031,7 +1033,7 @@ export default function ProjetDetailPage({ params }: Props) {
               <div className="grid gap-4 sm:grid-cols-2">
                 <InfoRow icon={<FolderKanban className="h-4 w-4" />} label="Titre" value={projet.titre} />
                 <InfoRow icon={<Briefcase className="h-4 w-4" />} label="Type de travaux" value={projet.typeTravaux ?? "\u2014"} />
-                <InfoRow icon={<MapPin className="h-4 w-4" />} label="Adresse du chantier" value={projet.adresseChantier ?? "\u2014"} />
+                <InfoRow icon={<MapPin className="h-4 w-4" />} label="Site de chantier" value={[projet.siteNom, projet.adresseChantier].filter(Boolean).join(" — ") || "\u2014"} />
                 <div className="flex items-start gap-3">
                   <div className="mt-0.5 text-tk-text-faint">
                     <User className="h-4 w-4" />

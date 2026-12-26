@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { z } from "zod";
 import { MUTATION_ROLES, READ_ROLES, ensureRole } from "@/lib/auth-helpers";
+import { chargerSiteDuClient } from "@/lib/affaires/site-du-client";
+import { formaterAdresse } from "@/lib/affaires/sites";
 
 /** Serialize a Projet row for JSON responses */
 function serializeProjet(p: {
@@ -13,12 +15,14 @@ function serializeProjet(p: {
   categorieCible: string;
   typeTravaux: string | null;
   adresseChantier: string | null;
+  siteId: string | null;
+  site: { nom: string | null } | null;
   budgetPrevu: unknown;
   budgetDepense: unknown;
   dateDebut: Date | null;
   dateFin: Date | null;
   clientId: string;
-  client: { id: string; nom: string; prenom: string | null; type: string };
+  client: { id: string; nom: string; prenom: string | null; raisonSociale: string | null; type: string };
   phase: string;
   phaseDepuis: Date;
   ficheCee: string | null;
@@ -36,6 +40,8 @@ function serializeProjet(p: {
     categorieCible: p.categorieCible,
     typeTravaux: p.typeTravaux,
     adresseChantier: p.adresseChantier,
+    siteId: p.siteId,
+    siteNom: p.site?.nom ?? null,
     budgetPrevu: p.budgetPrevu ? Number(p.budgetPrevu) : null,
     budgetDepense: p.budgetDepense ? Number(p.budgetDepense) : null,
     dateDebut: p.dateDebut ? p.dateDebut.toISOString() : null,
@@ -67,7 +73,8 @@ function serializeProjet(p: {
 
 // Les compteurs sont calculés en base (_count) au lieu de rapatrier les lignes.
 const includeRelations = {
-  client: { select: { id: true, nom: true, prenom: true, type: true } },
+  client: { select: { id: true, nom: true, prenom: true, raisonSociale: true, type: true } },
+  site: { select: { nom: true } },
   _count: {
     select: {
       jalons: true,
@@ -142,6 +149,7 @@ export async function GET(request: Request) {
       { titre: { contains: q } },
       { description: { contains: q } },
       { adresseChantier: { contains: q } },
+      { site: { is: { nom: { contains: q } } } },
       { client: { is: { nom: { contains: q } } } },
       { client: { is: { prenom: { contains: q } } } },
     ];
@@ -192,7 +200,8 @@ const createProjetSchema = z.object({
     "AGRICULTURE",
   ]),
   typeTravaux: z.string().optional(),
-  adresseChantier: z.string().optional(),
+  /** Site de chantier du client. L'adresse du projet en est déduite. */
+  siteId: z.string().min(1).nullable().optional(),
   budgetPrevu: z.number().nullable().optional(),
   dateDebut: z.string().datetime({ offset: true }).nullable().optional(),
   dateFin: z.string().datetime({ offset: true }).nullable().optional(),
@@ -247,6 +256,14 @@ export async function POST(request: Request) {
       );
     }
 
+    const site = data.siteId ? await chargerSiteDuClient(data.siteId, data.clientId) : null;
+    if (data.siteId && !site) {
+      return NextResponse.json(
+        { error: "Site introuvable", message: "Ce site n'appartient pas au client choisi." },
+        { status: 400 },
+      );
+    }
+
     const projet = await prisma.projet.create({
       data: {
         titre: data.titre,
@@ -255,7 +272,8 @@ export async function POST(request: Request) {
         typeClient: data.typeClient,
         categorieCible: data.categorieCible,
         typeTravaux: data.typeTravaux || null,
-        adresseChantier: data.adresseChantier || null,
+        siteId: site?.id ?? null,
+        adresseChantier: site ? formaterAdresse(site) : null,
         budgetPrevu: data.budgetPrevu ?? null,
         dateDebut: data.dateDebut ? new Date(data.dateDebut) : null,
         dateFin: data.dateFin ? new Date(data.dateFin) : null,
