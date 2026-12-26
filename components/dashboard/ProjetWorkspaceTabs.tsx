@@ -91,7 +91,7 @@ export default function ProjetWorkspaceTabs({ projetId }: Props) {
     <nav
       role="tablist"
       aria-label="Sections du projet"
-      className="flex gap-1 overflow-x-auto"
+      className="no-scrollbar -mb-px flex gap-1 overflow-x-auto overflow-y-hidden"
     >
       {TABS.map((tab) => {
         const active = tab.match(pathname, base);
@@ -104,7 +104,7 @@ export default function ProjetWorkspaceTabs({ projetId }: Props) {
             aria-selected={active}
             className={cn(
               "group relative inline-flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-[13px] font-medium transition-colors",
-              "border-b-2 -mb-px",
+              "border-b-2",
               active
                 ? "border-tk-primary text-tk-text"
                 : "border-transparent text-tk-text-muted hover:text-tk-text",

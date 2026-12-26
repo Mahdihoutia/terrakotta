@@ -56,9 +56,10 @@ export default async function ProjetWorkspaceLayout({ children, params }: Props)
 
   return (
     <div className="-m-6 lg:-m-8 flex min-h-[calc(100vh-4rem)] flex-col">
-      {/* Workspace header — sticky, dense */}
-      <header className="sticky top-0 z-20 border-b border-tk-border bg-tk-bg/95 backdrop-blur">
-        <div className="flex items-center gap-3 px-6 lg:px-8 pt-7 pb-4">
+      {/* En-tête fixe. Le décalage négatif compense le padding de <main> (p-6 / lg:p-8) :
+          avec top-0, il se bloquerait sous ce padding et le contenu défilerait au-dessus. */}
+      <header className="sticky -top-6 z-20 border-b border-tk-border bg-tk-bg shadow-[0_4px_12px_-8px_rgba(13,27,53,0.25)] lg:-top-8">
+        <div className="flex items-center gap-3 px-6 lg:px-8 pt-4 pb-2">
           <Link
             href="/dashboard/projets"
             aria-label="Retour à la liste des projets"
@@ -82,7 +83,7 @@ export default async function ProjetWorkspaceLayout({ children, params }: Props)
               </span>
               <span
                 className="inline-flex shrink-0 items-center rounded-full border border-tk-border bg-tk-surface px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-tk-text-secondary"
-                title="Catégorie de cible — conditionne l'éligibilité MaPrimeRénov'"
+                title="Catégorie de cible — conditionne les aides mobilisables"
               >
                 {CATEGORIE_CIBLE_LABELS[projet.categorieCible] ?? projet.categorieCible}
               </span>
